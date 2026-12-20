@@ -415,22 +415,24 @@ public sealed partial class EditorWindow : Window
             {
                 Queue.LoadDocument(demo.Snippets);
             }
-
-            private void OnConfirmRestoreBackupClick(object sender, RoutedEventArgs e)
-            {
-                if (!_model.RestoreLibraryBackup())
-                {
-                    MessageBar.Message = _model.Library.StorageError ?? "The library backup could not be restored.";
-                    MessageBar.IsOpen = true;
-                }
-
-                Refresh();
-            }
         }
         else
         {
             Queue.RetrySave();
         }
+
+        Refresh();
+    }
+
+    private void OnConfirmRestoreBackupClick(object sender, RoutedEventArgs e)
+    {
+        if (!_model.RestoreLibraryBackup())
+        {
+            MessageBar.Message = _model.Library.StorageError ?? "The library backup could not be restored.";
+            MessageBar.IsOpen = true;
+        }
+
+        Refresh();
     }
 
     private void OnDemoSelectionChanged(object sender, SelectionChangedEventArgs e)

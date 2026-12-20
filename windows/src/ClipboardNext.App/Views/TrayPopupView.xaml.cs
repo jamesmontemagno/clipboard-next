@@ -82,53 +82,6 @@ public sealed partial class TrayPopupView : UserControl
         {
             ShowNotice(NoticeKind.Warning, "The queue could not be saved or loaded. Open the editor to fix it.", NoticeAction.OpenEditor, "Open");
         }
-
-        private void RefreshDemoPicker()
-        {
-            var demos = _model.Library.SortedDemos;
-            var state = demos.Select(demo => (demo.Id, demo.Name, demo.Snippets.Count)).ToList();
-            _syncingDemoPicker = true;
-            try
-            {
-                if (!_demoPickerState.SequenceEqual(state))
-                {
-                    DemoPicker.Items.Clear();
-                    foreach (var demo in demos)
-                    {
-                        DemoPicker.Items.Add(new ComboBoxItem
-                        {
-                            Content = $"{demo.Name} · {demo.Snippets.Count} snippets",
-                            Tag = demo.Id,
-                        });
-                    }
-
-                    _demoPickerState = state;
-                }
-
-                DemoPicker.SelectedItem = DemoPicker.Items.OfType<ComboBoxItem>()
-                    .FirstOrDefault(item => item.Tag is Guid id && id == _model.Library.ActiveDemoId);
-                ToolTipService.SetToolTip(DemoPicker, _model.Queue.Status == QueueStatus.Running
-                    ? "Pause to switch demos." : "Select the active demo.");
-            }
-            finally
-            {
-                _syncingDemoPicker = false;
-            }
-        }
-
-        private void OnDemoSelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_syncingDemoPicker || DemoPicker.SelectedItem is not ComboBoxItem { Tag: Guid id })
-            {
-                return;
-            }
-
-            if (!_model.SwitchDemo(id))
-            {
-                ShowNotice(NoticeKind.Info, "Pause the queue and finish saving before switching demos.", NoticeAction.None, null);
-                RefreshDemoPicker();
-            }
-        }
         else if (queue.Message is { } message)
         {
             ShowNotice(NoticeKind.Info, message, NoticeAction.None, null);
@@ -144,6 +97,53 @@ public sealed partial class TrayPopupView : UserControl
         else
         {
             ShowNotice(NoticeKind.Ok, "Paste detection is on. Each paste copies the next snippet.", NoticeAction.None, null);
+        }
+    }
+
+    private void RefreshDemoPicker()
+    {
+        var demos = _model.Library.SortedDemos;
+        var state = demos.Select(demo => (demo.Id, demo.Name, demo.Snippets.Count)).ToList();
+        _syncingDemoPicker = true;
+        try
+        {
+            if (!_demoPickerState.SequenceEqual(state))
+            {
+                DemoPicker.Items.Clear();
+                foreach (var demo in demos)
+                {
+                    DemoPicker.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{demo.Name} · {demo.Snippets.Count} snippets",
+                        Tag = demo.Id,
+                    });
+                }
+
+                _demoPickerState = state;
+            }
+
+            DemoPicker.SelectedItem = DemoPicker.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => item.Tag is Guid id && id == _model.Library.ActiveDemoId);
+            ToolTipService.SetToolTip(DemoPicker, _model.Queue.Status == QueueStatus.Running
+                ? "Pause to switch demos." : "Select the active demo.");
+        }
+        finally
+        {
+            _syncingDemoPicker = false;
+        }
+    }
+
+    private void OnDemoSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDemoPicker || DemoPicker.SelectedItem is not ComboBoxItem { Tag: Guid id })
+        {
+            return;
+        }
+
+        if (!_model.SwitchDemo(id))
+        {
+            ShowNotice(NoticeKind.Info, "Pause the queue and finish saving before switching demos.", NoticeAction.None, null);
+            RefreshDemoPicker();
         }
     }
 

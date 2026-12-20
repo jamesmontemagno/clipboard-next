@@ -225,6 +225,12 @@ final class DemoLibraryStore {
         return persist()
     }
 
+    @discardableResult
+    func retryLoad() -> Bool {
+        load()
+        return !loadFailed
+    }
+
     func restoreBackup() -> Bool {
         guard loadFailed, hasBackup else { return false }
         do {
