@@ -116,7 +116,7 @@ For a live check, add three harmless snippets, turn on paste detection, start, a
 
 The demo library is saved atomically to `%LOCALAPPDATA%\ClipboardNext\library.json`, with the last valid copy at `library.backup.json` and preferences beside it in `settings.json`. On first launch, the existing `queue.json` is imported once as **My Demo** and retained unchanged; older app versions will see that frozen queue rather than later library edits. Because the app is packaged, Windows redirects that folder to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\ClipboardNext` and removes it when the app is uninstalled.
 
-Restoring never arms the queue or changes the clipboard. Corrupt library files are preserved, with **Retry load** and **Restore backup…** recovery in the editor; failed saves retain edits in memory and provide **Retry save**. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
+Restoring never arms the queue or changes the clipboard. Corrupt library files are preserved, with **Retry load** and **Restore backup…** recovery in the editor; failed saves retain edits in memory and provide **Retry save**. Invalid demos and backups are rejected without replacing your library. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
 
 ## Design notes
 

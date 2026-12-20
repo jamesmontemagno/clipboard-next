@@ -6,6 +6,11 @@ namespace ClipboardNext.Core.Tests;
 
 public sealed class DemoLibraryStoreTests : IDisposable
 {
+    private const string DemoWithNullSnippet = """
+        {"id":"11111111-2222-4333-8444-555555555555","name":"Demo",
+         "createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z","snippets":[null]}
+        """;
+
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"ClipboardNextLibraryTests-{Guid.NewGuid():N}");
     private string LibraryPath => Path.Combine(_directory, "library.json");
     private string LegacyPath => Path.Combine(_directory, "queue.json");
@@ -52,6 +57,47 @@ public sealed class DemoLibraryStoreTests : IDisposable
         Assert.Null(store.ActiveDemo);
         Assert.NotNull(store.StorageError);
         Assert.Equal(invalid, File.ReadAllBytes(LibraryPath));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData(DemoWithNullSnippet)]
+    public void NullRecordsPreventLoadingAndRestoringWithoutReplacingFiles(string demo)
+    {
+        var invalid = Encoding.UTF8.GetBytes($$"""
+            {"schemaVersion":1,"activeDemoId":"11111111-2222-4333-8444-555555555555","demos":[{{demo}}]}
+            """);
+        File.WriteAllBytes(LibraryPath, invalid);
+
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+
+        Assert.True(store.HasLoadFailed);
+        Assert.NotNull(store.StorageError);
+        Assert.Null(store.ActiveDemo);
+        Assert.False(store.RetrySave());
+        Assert.Equal(invalid, File.ReadAllBytes(LibraryPath));
+
+        File.Move(LibraryPath, Path.ChangeExtension(LibraryPath, ".backup.json"));
+        File.WriteAllText(LibraryPath, "unreadable");
+        Assert.True(store.HasBackup);
+        Assert.False(store.RestoreBackup());
+        Assert.True(store.HasLoadFailed);
+        Assert.Equal("unreadable", File.ReadAllText(LibraryPath));
+    }
+
+    [Fact]
+    public void NullSnippetImportLeavesActiveDemoAndLibraryUnchanged()
+    {
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+        var original = store.ActiveDemo;
+        var bytes = File.ReadAllBytes(LibraryPath);
+
+        Assert.Null(store.ImportDemoFile(Encoding.UTF8.GetBytes(DemoWithNullSnippet)));
+
+        Assert.NotNull(store.StorageError);
+        Assert.Equal(original, Assert.Single(store.Demos));
+        Assert.Equal(original, store.ActiveDemo);
+        Assert.Equal(bytes, File.ReadAllBytes(LibraryPath));
     }
 
     [Fact]

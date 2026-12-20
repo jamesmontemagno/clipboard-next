@@ -3,6 +3,11 @@ import XCTest
 
 @MainActor
 final class DemoLibraryTests: XCTestCase {
+    private let demoWithNullSnippet = """
+        {"id":"11111111-2222-4333-8444-555555555555","name":"Demo",
+         "createdAt":"2026-01-02T03:04:05Z","updatedAt":"2026-01-02T03:04:05Z","snippets":[null]}
+        """
+
     private func fixture() throws -> (DemoLibraryStore, URL, URL, URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClipboardNextLibraryTests-\(UUID().uuidString)", isDirectory: true)
@@ -50,6 +55,44 @@ final class DemoLibraryTests: XCTestCase {
         XCTAssertNotNil(store.storageError)
         XCTAssertEqual(try Data(contentsOf: libraryURL), invalid)
         try FileManager.default.removeItem(at: directory)
+    }
+
+    func testNullRecordsPreventLoadingAndRestoringWithoutReplacingFiles() throws {
+        for demo in ["null", demoWithNullSnippet] {
+            let (_, libraryURL, legacyURL, directory) = try fixture()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let invalid = Data("""
+                {"schemaVersion":1,"activeDemoId":"11111111-2222-4333-8444-555555555555","demos":[\(demo)]}
+                """.utf8)
+            try invalid.write(to: libraryURL)
+
+            let store = DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL)
+            XCTAssertTrue(store.hasLoadFailed)
+            XCTAssertNotNil(store.storageError)
+            XCTAssertNil(store.activeDemo)
+            XCTAssertFalse(store.retrySave())
+            XCTAssertEqual(try Data(contentsOf: libraryURL), invalid)
+
+            try invalid.write(to: directory.appendingPathComponent("library.backup.json"))
+            let unreadable = Data("unreadable".utf8)
+            try unreadable.write(to: libraryURL)
+            XCTAssertTrue(store.hasBackup)
+            XCTAssertFalse(store.restoreBackup())
+            XCTAssertTrue(store.hasLoadFailed)
+            XCTAssertEqual(try Data(contentsOf: libraryURL), unreadable)
+        }
+    }
+
+    func testNullSnippetImportLeavesActiveDemoAndLibraryUnchanged() throws {
+        let (store, libraryURL, _, directory) = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try XCTUnwrap(store.activeDemo)
+        let bytes = try Data(contentsOf: libraryURL)
+
+        XCTAssertNil(store.importDemo(from: Data(demoWithNullSnippet.utf8)))
+        XCTAssertEqual(store.demos, [original])
+        XCTAssertEqual(store.activeDemo, original)
+        XCTAssertEqual(try Data(contentsOf: libraryURL), bytes)
     }
 
     func testDuplicateUsesIndependentIDsAndPreservesOrderedText() throws {

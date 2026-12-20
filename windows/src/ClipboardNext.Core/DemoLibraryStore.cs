@@ -415,13 +415,13 @@ public sealed class DemoLibraryStore
             throw new JsonException("The demo library is missing its demo list.");
         }
 
-        return records.Select(record => record.Id is { } id
+        return records.Select(record => record?.Id is { } id
                 && record.Name is { } name
                 && record.CreatedAt is { } createdText
                 && record.UpdatedAt is { } updatedText
                 && record.Snippets is { } snippets
                 ? new SavedDemo(id, name, ParseTimestamp(createdText), ParseTimestamp(updatedText), snippets.Select(snippet =>
-                    snippet.Id is { } snippetId && snippet.Text is { } text
+                    snippet is { Id: { } snippetId, Text: { } text }
                         ? new Snippet(snippetId, text, snippet.Title ?? "")
                         : throw new JsonException("A snippet is missing its id or text.")).ToList())
                 : throw new JsonException("A demo is missing required fields."))
