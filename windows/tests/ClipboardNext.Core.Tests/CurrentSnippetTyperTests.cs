@@ -7,6 +7,41 @@ public sealed class CurrentSnippetTyperTests
     private static readonly ForegroundTarget Target = new((nint)1, (nint)2, 123);
 
     [Fact]
+    public void SendInputUsesTheFullNativeInputSize()
+    {
+        Assert.Equal(IntPtr.Size == 8 ? 40 : 28, App.WindowsCharacterInput.InputSize);
+    }
+
+    [Fact]
+    public async Task RejectsAChangedTargetBeforeStartingTheInitialDelay()
+    {
+        var foreground = new FakeForeground(Target);
+        var input = new FakeCharacterInput();
+        var typer = new CurrentSnippetTyper(foreground, input, 999, (_, _) =>
+            throw new InvalidOperationException("A stale shortcut must not start typing."));
+        var shortcutTarget = foreground.Capture();
+        foreground.Change();
+
+        await typer.TypeAsync("hello", 25, shortcutTarget);
+
+        Assert.Empty(input.Text);
+        Assert.False(typer.IsTyping);
+        Assert.Equal("Typing stopped: focus changed (0/5).", typer.Message);
+    }
+
+    [Fact]
+    public async Task MissingShortcutTargetDoesNotFallBackToTheCurrentWindow()
+    {
+        var input = new FakeCharacterInput();
+        var typer = NewTyper(new FakeForeground(Target), input);
+
+        await typer.TypeAsync("hello", 25, null);
+
+        Assert.Empty(input.Text);
+        Assert.Contains("focus a different app", typer.Message);
+    }
+
+    [Fact]
     public async Task TypesOnlyWhileTheOriginalForegroundAndFocusRemainCurrent()
     {
         var foreground = new FakeForeground(Target);
@@ -14,7 +49,7 @@ public sealed class CurrentSnippetTyperTests
         var input = new FakeCharacterInput(foreground: foreground);
         var typer = NewTyper(foreground, input);
 
-        await typer.TypeAsync("hello", 25);
+        await typer.TypeAsync("hello", 25, foreground.Capture());
 
         Assert.Equal("he", input.Text);
         Assert.Equal("Typing stopped: focus changed (2/5).", typer.Message);
@@ -32,7 +67,7 @@ public sealed class CurrentSnippetTyperTests
             return Task.CompletedTask;
         });
 
-        await typer.TypeAsync("hello", 25);
+        await typer.TypeAsync("hello", 25, foreground.Capture());
 
         Assert.Empty(input.Text);
         Assert.Equal("Typing stopped: focus changed (0/5).", typer.Message);
@@ -54,7 +89,7 @@ public sealed class CurrentSnippetTyperTests
             return Task.CompletedTask;
         }, initialDelay: TimeSpan.Zero);
 
-        await typer.TypeAsync("hello", 25);
+        await typer.TypeAsync("hello", 25, foreground.Capture());
 
         Assert.Equal("h", input.Text);
         Assert.Equal("Typing canceled (1/5).", typer.Message);
@@ -74,7 +109,7 @@ public sealed class CurrentSnippetTyperTests
         var input = new FakeCharacterInput();
         var typer = NewTyper(foreground, input);
 
-        await typer.TypeAsync(text, 25);
+        await typer.TypeAsync(text, 25, foreground.Capture());
 
         Assert.Empty(input.Text);
         Assert.False(typer.IsTyping);
@@ -87,7 +122,7 @@ public sealed class CurrentSnippetTyperTests
         var input = new FakeCharacterInput();
         var typer = NewTyper(foreground, input);
 
-        await typer.TypeAsync("hello", 25);
+        await typer.TypeAsync("hello", 25, foreground.Capture());
 
         Assert.Empty(input.Text);
         Assert.False(typer.IsTyping);

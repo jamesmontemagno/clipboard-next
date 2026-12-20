@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ClipboardNext.Core\ClipboardNext.Core.csproj" />
+    <!-- Check the native INPUT layout without loading WinUI or calling user32. -->
+    <Compile Include="..\..\src\ClipboardNext.App\Services\CurrentSnippetInput.cs" Link="CurrentSnippetInput.cs" />
   </ItemGroup>
 
   <ItemGroup>

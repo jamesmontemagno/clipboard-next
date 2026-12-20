@@ -47,7 +47,7 @@ public sealed class CurrentSnippetTyper
 
     public string? Message { get; private set; }
 
-    public Task TypeAsync(string text, int charactersPerSecond)
+    public Task TypeAsync(string text, int charactersPerSecond, ForegroundTarget? shortcutTarget)
     {
         if (IsTyping)
         {
@@ -69,10 +69,17 @@ public sealed class CurrentSnippetTyper
             return Task.CompletedTask;
         }
 
-        if (_foreground.Capture() is not { } target || target.Window == 0 || target.Focus == 0
+        if (shortcutTarget is not { } target || target.Window == 0 || target.Focus == 0
             || target.ProcessId == _ownProcessId)
         {
             Message = "Typing stopped: focus a different app with an editable field.";
+            Changed?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        if (!_foreground.IsCurrent(target))
+        {
+            Message = $"Typing stopped: focus changed (0/{text.Length}).";
             Changed?.Invoke(this, EventArgs.Empty);
             return Task.CompletedTask;
         }

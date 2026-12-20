@@ -64,6 +64,8 @@ internal sealed class WindowsCharacterInput : ICharacterInput
     private const uint KeyEventUnicode = 0x0004;
     private const uint KeyEventKeyUp = 0x0002;
 
+    internal static int InputSize { get; } = Marshal.SizeOf<Input>();
+
     public bool SendCharacter(char character)
     {
         if (IsKeyDown(VK_SHIFT) || IsKeyDown(VK_CONTROL) || IsKeyDown(VK_MENU)
@@ -92,7 +94,7 @@ internal sealed class WindowsCharacterInput : ICharacterInput
             },
         };
 
-        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == (uint)inputs.Length;
+        return SendInput((uint)inputs.Length, inputs, InputSize) == (uint)inputs.Length;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -107,6 +109,21 @@ internal sealed class WindowsCharacterInput : ICharacterInput
     {
         [FieldOffset(0)]
         public KeyboardInput Keyboard;
+
+        // MOUSEINPUT determines the native union size even for keyboard events.
+        [FieldOffset(0)]
+        public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int Dx;
+        public int Dy;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public nuint ExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]

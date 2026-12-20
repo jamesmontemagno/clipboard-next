@@ -41,7 +41,8 @@ internal sealed class PasteMonitor : IDisposable
     private readonly DemoQueue _queue;
     private readonly AppSettings _settings;
     private readonly DispatcherQueue _dispatcher;
-    private readonly Action _typeCurrentSnippet;
+    private readonly IForegroundTarget _foreground;
+    private readonly Action<ForegroundTarget?> _typeCurrentSnippet;
     private readonly uint _processId = (uint)Environment.ProcessId;
     private readonly ManualResetEventSlim _started = new(false);
 
@@ -54,7 +55,7 @@ internal sealed class PasteMonitor : IDisposable
     private int _terminalShortcuts;
     private int _typingEnabled;
     private int _typingShortcut;
-    private int _queueRunning;
+    private Snippet? _runningSnippet;
 
     // Touched only on the hook thread.
     private bool _vDown;
@@ -62,11 +63,17 @@ internal sealed class PasteMonitor : IDisposable
     private int _gestureKey;
     private int _consumedTypingKey;
 
-    public PasteMonitor(DemoQueue queue, AppSettings settings, DispatcherQueue dispatcher, Action typeCurrentSnippet)
+    public PasteMonitor(
+        DemoQueue queue,
+        AppSettings settings,
+        DispatcherQueue dispatcher,
+        IForegroundTarget foreground,
+        Action<ForegroundTarget?> typeCurrentSnippet)
     {
         _queue = queue;
         _settings = settings;
         _dispatcher = dispatcher;
+        _foreground = foreground;
         _typeCurrentSnippet = typeCurrentSnippet;
         _terminalShortcuts = settings.DetectTerminalPasteShortcuts ? 1 : 0;
         _typingEnabled = settings.TypeCurrentSnippetEnabled ? 1 : 0;
@@ -313,14 +320,22 @@ internal sealed class PasteMonitor : IDisposable
         }
 
         if (Volatile.Read(ref _typingEnabled) != 0
-            && Volatile.Read(ref _queueRunning) != 0
+            && Volatile.Read(ref _runningSnippet) is { } snippet
             && virtualKey == (Volatile.Read(ref _typingShortcut) == 1 ? VK_F11 : VK_F12)
             && isDown
             && IsKeyDown(VK_CONTROL) && IsKeyDown(VK_SHIFT)
             && !IsKeyDown(VK_MENU) && !IsKeyDown(VK_LWIN) && !IsKeyDown(VK_RWIN))
         {
+            // Both the focused control and the current snippet can change before dispatch.
+            var target = _foreground.Capture();
             _consumedTypingKey = virtualKey;
-            if (_dispatcher.TryEnqueue(_typeCurrentSnippet))
+            if (_dispatcher.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(snippet, _queue.Current))
+                {
+                    _typeCurrentSnippet(target);
+                }
+            }))
             {
                 return true;
             }
@@ -380,7 +395,7 @@ internal sealed class PasteMonitor : IDisposable
     private void UpdateQueueState()
     {
         var running = _queue.Status == QueueStatus.Running;
-        Volatile.Write(ref _queueRunning, running ? 1 : 0);
+        Volatile.Write(ref _runningSnippet, running ? _queue.Current : null);
         Volatile.Write(ref _armed, _settings.PasteDetectionEnabled && running ? 1 : 0);
     }
 

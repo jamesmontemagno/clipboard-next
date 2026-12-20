@@ -29,8 +29,9 @@ internal sealed class AppModel : IDisposable
             saveSnippets: snippets => Library.SaveActiveSnippets(snippets),
             loadFromStorage: false);
         Queue.LoadDocument(Library.ActiveDemo?.Snippets ?? []);
-        Typer = new CurrentSnippetTyper(new WindowsForegroundTarget(), new WindowsCharacterInput(), (uint)Environment.ProcessId);
-        Monitor = new PasteMonitor(Queue, Settings, dispatcher, StartTypingCurrentSnippet);
+        var foreground = new WindowsForegroundTarget();
+        Typer = new CurrentSnippetTyper(foreground, new WindowsCharacterInput(), (uint)Environment.ProcessId);
+        Monitor = new PasteMonitor(Queue, Settings, dispatcher, foreground, StartTypingCurrentSnippet);
         Flash = new PasteFlash(Queue, dispatcher);
         Badge = new FloatingBadge(this);
         Typer.Changed += OnTyperChanged;
@@ -225,7 +226,7 @@ internal sealed class AppModel : IDisposable
         }
     }
 
-    private void StartTypingCurrentSnippet()
+    private void StartTypingCurrentSnippet(ForegroundTarget? shortcutTarget)
     {
         if (!Settings.TypeCurrentSnippetEnabled || Queue.Status != QueueStatus.Running
             || Queue.Current is not { } snippet)
@@ -235,7 +236,7 @@ internal sealed class AppModel : IDisposable
 
         _typingSnippetId = snippet.Id;
         _typingSnippetText = snippet.Text;
-        _ = Typer.TypeAsync(snippet.Text, Settings.TypeCurrentSnippetSpeed);
+        _ = Typer.TypeAsync(snippet.Text, Settings.TypeCurrentSnippetSpeed, shortcutTarget);
     }
 
     private void OnTyperChanged(object? sender, EventArgs e)
