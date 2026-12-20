@@ -45,11 +45,15 @@ The Release build supports Apple Silicon and Intel. Find the clipboard icon in t
 
 ## Prepare a demo
 
+Choose a demo from the selector in the editor or menu bar. Use **New Demo**, **Rename**, **Duplicate**, or **Delete Demo…** in the editor to manage your local library. A duplicate gets new snippet IDs while preserving all text, titles, and order. The menu bar selector shows the active demo and snippet count; changing demos never starts playback or changes the clipboard. Pause before switching. Each demo returns in Ready state.
+
+Use **Import Demo…** or **Export Active Demo…** in the editor's **Demo** menu to move one demo as a JSON file. Markdown and plain-text imports remain scoped to the named demo shown in the import screen.
+
 1. Add a snippet and enter its text, or choose **Import**.
 2. Choose **Markdown** or **Plain Text** at the top, then paste your text or open a UTF-8 file and press **Preview**. The format is remembered across imports and app launches; the initial default is Markdown. The selected format, not the file extension, controls parsing.
 3. **Markdown:** fenced code blocks are selected by default; blockquoted prompts (`>`) are unchecked. Headings become optional snippet titles and language labels provide preview context; neither is copied. Each nonblank code line becomes one snippet unless you enable **Keep each code block as one multiline snippet** for multiline commands, scripts, or shell continuations. Splitting is not shell-aware.
 4. **Plain Text:** each nonblank line becomes a selected snippet with no title. Spaces, tabs, source order, and repeated lines are preserved; blank lines are skipped. Markdown syntax is treated literally, and the whole-code-block option does not apply.
-5. Append selected candidates, or confirm replacing the queue. Edit, delete, or move snippets up/down before starting.
+5. Append selected candidates, or confirm replacing snippets in the active demo. Edit, delete, or move snippets up/down before starting.
 
 Switching formats keeps your source text but clears the preview and any parsing error. Press **Preview** again before importing.
 
@@ -90,13 +94,13 @@ All commands are copied as plain text, never executed, and the app never presses
 
 ## Storage
 
-The queue is saved atomically to:
+The named demo library is saved atomically to:
 
 ```text
-~/Library/Application Support/ClipboardNext/queue.json
+~/Library/Application Support/ClipboardNext/library.json
 ```
 
-It restores without arming the queue or changing the clipboard. Save/load errors are displayed in the editor. A failed load never overwrites the original until you explicitly confirm **Save Current Queue**. Queue text is stored unencrypted on your Mac; avoid storing credentials or secrets. There are no network services, telemetry, or cloud sync.
+The app also keeps the last valid library as `library.backup.json`. The old `queue.json` is imported once as **My Demo** and retained as a migration backup; older app versions will continue to see that original queue, not edits made in the library. Restore loads demos in Ready state without arming playback or changing the clipboard. Load/save errors and retry or backup recovery actions are shown in the editor. Queue text is stored unencrypted on your Mac; avoid storing credentials or secrets. There are no network services, telemetry, or cloud sync.
 
 The Mac App Store build saves its queue and preferences inside its sandbox container. It does not import the queue from the Developer ID build automatically.
 
@@ -123,7 +127,7 @@ A native Windows port lives in [`windows/`](windows/): a WinUI 3 app in the task
 - [`windows/README.md`](windows/README.md): how it works, how it differs from the macOS app, and how to build, run, and test it.
 - [`windows/docs/microsoft-store-listing.md`](windows/docs/microsoft-store-listing.md): the Store listing and the submission and release process.
 
-The queue logic is a direct port of the Swift code, and `queue.json` has the same format on both platforms. Its tests run on any OS:
+The queue and named-library formats are shared across platforms. The one-time `queue.json` migration preserves snippet IDs, titles, text, and order. Its tests run on any OS:
 
 ```sh
 dotnet test windows/tests/ClipboardNext.Core.Tests/ClipboardNext.Core.Tests.csproj

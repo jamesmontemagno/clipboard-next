@@ -90,4 +90,41 @@ public sealed class DemoLibraryStoreTests : IDisposable
         Assert.Equal("echo 🧪\nnext", store.ActiveDemo?.Snippets[0].Text);
         Assert.NotEqual(originalId, store.ActiveDemo?.Snippets[0].Id);
     }
+
+    [Fact]
+    public void CorruptLibraryCanRestoreValidatedBackupAndPreserveOriginalBytes()
+    {
+        var initial = new DemoLibraryStore(LibraryPath, LegacyPath);
+        Assert.True(initial.SaveActiveSnippets([new Snippet("backup contents")]));
+        Assert.True(initial.SaveActiveSnippets([new Snippet("newer contents")]));
+        var invalid = Encoding.UTF8.GetBytes("corrupt current library");
+        File.WriteAllBytes(LibraryPath, invalid);
+
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+        Assert.True(store.HasLoadFailed);
+        Assert.True(store.HasBackup);
+        Assert.True(store.RestoreBackup());
+        Assert.Equal("backup contents", store.ActiveDemo?.Snippets[0].Text);
+        var preserved = Directory.GetFiles(_directory, "library.corrupt-*.json").Single();
+        Assert.Equal(invalid, File.ReadAllBytes(preserved));
+    }
+
+    [Fact]
+    public void SharedCrossPlatformFixtureLoadsWithoutStartingOrWritingClipboard()
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "demo-library.json");
+        var store = new DemoLibraryStore(fixture, LegacyPath);
+        var clipboard = new FakeClipboard();
+        var queue = new DemoQueue(
+            clipboard, Path.Combine(_directory, "runtime.json"), new AppSettings(),
+            (_, _) => () => { }, loadFromStorage: false);
+        queue.LoadDocument(store.ActiveDemo?.Snippets ?? []);
+
+        Assert.Equal("Fixture 🧪 Demo", store.ActiveDemo?.Name);
+        Assert.Equal(
+            new[] { "echo one\n\necho one", "second line\nthird line" },
+            store.ActiveDemo?.Snippets.Select(item => item.Text).ToArray());
+        Assert.Equal(QueueStatus.Idle, queue.Status);
+        Assert.Equal(0, clipboard.ChangeCount);
+    }
 }

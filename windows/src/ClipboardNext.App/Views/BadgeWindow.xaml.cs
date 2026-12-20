@@ -42,6 +42,7 @@ public sealed partial class BadgeWindow : Window
         _dragger.Moved += OnMoved;
         _model.Queue.Changed += OnStateChanged;
         _model.Flash.Changed += OnStateChanged;
+        _model.Changed += OnStateChanged;
         RootGrid.Loaded += OnLoaded;
         Closed += OnClosed;
         Refresh();
@@ -112,7 +113,10 @@ public sealed partial class BadgeWindow : Window
         RunningDot.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 
         var state = detected ? "Paste detected" : queue.Status.DisplayName();
-        var description = hasTitle ? $"{title}, {queue.Progress}, {state}" : $"{queue.Progress}, {state}";
+        var demoName = _model.Library.ActiveDemo?.Name ?? "Unavailable demo";
+        var description = hasTitle
+            ? $"{demoName}, {title}, {queue.Progress}, {state}"
+            : $"{demoName}, {queue.Progress}, {state}";
         ToolTipService.SetToolTip(RootGrid, $"{description}. Drag to move. Hide it from the tray menu or Settings.");
         AutomationProperties.SetName(RootGrid, description);
 
@@ -182,6 +186,7 @@ public sealed partial class BadgeWindow : Window
         _dragger.Moved -= OnMoved;
         _model.Queue.Changed -= OnStateChanged;
         _model.Flash.Changed -= OnStateChanged;
+        _model.Changed -= OnStateChanged;
         RootGrid.Loaded -= OnLoaded;
         if (_xamlRoot is not null)
         {

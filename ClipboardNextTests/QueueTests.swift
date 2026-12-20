@@ -275,6 +275,28 @@ final class QueueTests: XCTestCase {
     }
 
     @MainActor
+    func testSwitchingDocumentsCancelsOldPasteWithoutChangingClipboard() async {
+        let (queue, clipboard, scheduler, _) = fixture()
+        queue.start()
+        paste(queue)
+        let clipboardText = clipboard.text
+        let clipboardCount = clipboard.changeCount
+
+        queue.pause()
+        queue.loadDocument([Snippet(text: "demo B first"), Snippet(text: "demo B second")])
+        queue.start()
+        scheduler.fire()
+
+        XCTAssertEqual(queue.index, 0)
+        XCTAssertEqual(queue.current?.text, "demo B first")
+        XCTAssertEqual(queue.status, .running)
+        XCTAssertEqual(clipboard.text, "demo B first")
+        XCTAssertNotEqual(clipboard.text, "maui devflow ui query --text \"Sample movies and friends\"")
+        XCTAssertEqual(clipboard.changeCount, clipboardCount + 1)
+        XCTAssertEqual(clipboardText, "maui devflow list")
+    }
+
+    @MainActor
     func testMalformedSavedQueueIsNotOverwritten() async throws {
         let (_, clipboard, scheduler, url) = fixture()
         let invalid = Data("not JSON".utf8)

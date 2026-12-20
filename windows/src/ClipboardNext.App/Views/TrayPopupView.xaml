@@ -47,6 +47,19 @@
                         AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource SubtitleTextBlockStyle}" />
 
+                    <TextBlock
+                        x:Name="DemoSwitchNotice"
+                        AutomationProperties.LiveSetting="Polite"
+                        Style="{StaticResource SecondaryCaptionTextStyle}"
+                        Text="Pause to switch demos."
+                        Visibility="Collapsed" />
+
+                    <ComboBox
+                        x:Name="DemoPicker"
+                        AutomationProperties.AutomationId="TrayDemoPicker"
+                        AutomationProperties.Name="Active demo"
+                        SelectionChanged="OnDemoSelectionChanged" />
+
                     <StackPanel Spacing="4">
                         <TextBlock Style="{StaticResource SectionLabelTextStyle}" Text="CURRENT" />
                         <TextBlock
@@ -131,12 +144,12 @@
                 x:Name="OpenEditorButton"
                 VerticalAlignment="Center"
                 AutomationProperties.AutomationId="TrayOpenEditorButton"
-                AutomationProperties.Name="Open queue editor"
+                AutomationProperties.Name="Manage demos"
                 Click="OnOpenEditorClick"
                 Style="{StaticResource SubtleButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon FontSize="14" Glyph="&#xE70F;" />
-                    <TextBlock Text="Open editor" />
+                    <TextBlock Text="Manage demos…" />
                 </StackPanel>
             </Button>
 

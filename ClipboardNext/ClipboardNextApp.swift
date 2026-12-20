@@ -65,7 +65,7 @@ final class AppModel {
         let queue = DemoQueue(
             clipboard: SystemClipboard(),
             storageURL: directory.appendingPathComponent("queue.json"),
-            saveSnippets: { [weak library] snippets in library.saveActiveSnippets(snippets) },
+            saveSnippets: { [weak library] snippets in library?.saveActiveSnippets(snippets) ?? false },
             loadFromStorage: false)
         self.queue = queue
         if let activeDemo = library.activeDemo {
@@ -74,7 +74,7 @@ final class AppModel {
             queue.loadDocument([])
         }
         monitor = ClipboardMonitor(queue: queue)
-        badge = FloatingBadge(queue: queue)
+        badge = FloatingBadge(queue: queue, library: library)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             monitor.start()
         }
@@ -83,7 +83,8 @@ final class AppModel {
     @discardableResult
     func switchDemo(to id: UUID) -> Bool {
         if library.activeDemoID == id { return true }
-        guard queue.status != .running, !isImportOpen, queue.storageError == nil, !library.hasLoadFailed,
+        guard queue.status != .running, !isImportOpen, queue.storageError == nil,
+              !library.hasLoadFailed, !library.hasSaveFailed,
               library.select(id), let demo = library.activeDemo else { return false }
         queue.loadDocument(demo.snippets)
         return true
@@ -91,7 +92,8 @@ final class AppModel {
 
     @discardableResult
     func createDemo(named name: String, duplicate: Bool = false) -> Bool {
-        guard queue.status != .running, !isImportOpen, queue.storageError == nil, !library.hasLoadFailed else { return false }
+        guard queue.status != .running, !isImportOpen, queue.storageError == nil,
+              !library.hasLoadFailed, !library.hasSaveFailed else { return false }
         let id = duplicate ? library.duplicateActive(as: name) : library.create(name: name)
         guard id != nil, let demo = library.activeDemo else {
             libraryMessage = "Use a unique, nonempty, single-line demo name and retry."
@@ -105,14 +107,15 @@ final class AppModel {
     @discardableResult
     func renameDemo(to name: String) -> Bool {
         let renamed = queue.status != .running && !isImportOpen && queue.storageError == nil
-            && !library.hasLoadFailed && library.renameActive(to: name)
+            && !library.hasLoadFailed && !library.hasSaveFailed && library.renameActive(to: name)
         libraryMessage = renamed ? nil : "Use a unique, nonempty, single-line demo name and retry."
         return renamed
     }
 
     @discardableResult
     func deleteDemo() -> Bool {
-        guard queue.status != .running, !isImportOpen, queue.storageError == nil, !library.hasLoadFailed, library.deleteActive(),
+        guard queue.status != .running, !isImportOpen, queue.storageError == nil,
+              !library.hasLoadFailed, !library.hasSaveFailed, library.deleteActive(),
               let demo = library.activeDemo else { return false }
         queue.loadDocument(demo.snippets)
         libraryMessage = nil
@@ -120,7 +123,8 @@ final class AppModel {
     }
 
     func importDemo(data: Data) -> Bool {
-        guard queue.status != .running, !isImportOpen, queue.storageError == nil, !library.hasLoadFailed,
+        guard queue.status != .running, !isImportOpen, queue.storageError == nil,
+              !library.hasLoadFailed, !library.hasSaveFailed,
               library.importDemo(from: data) != nil, let demo = library.activeDemo else {
             libraryMessage = "The demo file is invalid or its name is already in use."
             return false
@@ -132,6 +136,19 @@ final class AppModel {
 
     func exportActiveDemo() throws -> Data {
         try library.exportActiveDemo()
+    }
+
+    func restoreLibraryBackup() -> Bool {
+        guard library.restoreBackup(), let demo = library.activeDemo else { return false }
+        queue.loadDocument(demo.snippets)
+        libraryMessage = nil
+        return true
+    }
+
+    func retryLibraryLoad() -> Bool {
+        guard library.retryLoad(), let demo = library.activeDemo else { return false }
+        queue.loadDocument(demo.snippets)
+        return true
     }
 
     func defaultCopyName() -> String {
@@ -184,6 +201,8 @@ struct QueueControls: View {
 
 struct DemoLibraryPicker: View {
     let model: AppModel
+    var showsManagementActions = true
+    var onManage: () -> Void = {}
     @State private var name = ""
     @State private var requestedAction: NameAction = .create
     @State private var showingName = false
@@ -194,17 +213,17 @@ struct DemoLibraryPicker: View {
 
         var title: String {
             switch self {
-            case .create: "New Demo"
-            case .rename: "Rename Demo"
-            case .duplicate: "Duplicate Demo"
+            case .create: return "New Demo"
+            case .rename: return "Rename Demo"
+            case .duplicate: return "Duplicate Demo"
             }
         }
 
         var buttonTitle: String {
             switch self {
-            case .create: "Create"
-            case .rename: "Rename"
-            case .duplicate: "Duplicate"
+            case .create: return "Create"
+            case .rename: return "Rename"
+            case .duplicate: return "Duplicate"
             }
         }
     }
@@ -223,11 +242,18 @@ struct DemoLibraryPicker: View {
                 .disabled(model.queue.status == .running || model.isImportOpen || model.queue.storageError != nil)
             }
             Divider()
-            Button("New Demo…") { showName(.create) }
-            Button("Rename…") { showName(.rename) }
-            Button("Duplicate…") { showName(.duplicate) }
-            Button("Delete Demo…", role: .destructive) { confirmingDelete = true }
-                .disabled(model.library.demos.count == 0)
+            if showsManagementActions {
+                Button("New Demo…") { showName(.create) }
+                    .disabled(!canManage)
+                Button("Rename…") { showName(.rename) }
+                    .disabled(!canManage)
+                Button("Duplicate…") { showName(.duplicate) }
+                    .disabled(!canManage)
+                Button("Delete Demo…", role: .destructive) { confirmingDelete = true }
+                    .disabled(!canManage || model.library.demos.isEmpty)
+            } else {
+                Button("Manage Demos…", systemImage: "slider.horizontal.3") { onManage() }
+            }
         } label: {
             HStack(spacing: 5) {
                 Text(model.library.activeDemo?.name ?? "Demo library")
@@ -283,6 +309,11 @@ struct DemoLibraryPicker: View {
         }
         showingName = true
     }
+
+    private var canManage: Bool {
+        model.queue.status != .running && !model.isImportOpen && model.queue.storageError == nil
+            && !model.library.hasSaveFailed
+    }
 }
 
 struct MenuView: View {
@@ -317,7 +348,7 @@ struct MenuView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                DemoLibraryPicker(model: model)
+                DemoLibraryPicker(model: model, showsManagementActions: false) { openEditor() }
                 Button {
                     model.queue.reset()
                 } label: {
@@ -340,12 +371,20 @@ struct MenuView: View {
                 Text(BadgePresentation(queue: model.queue).position)
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
+            if model.queue.status == .running {
+                Label("Pause to switch demos.", systemImage: "pause.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if model.isImportOpen {
+                Label("Finish or cancel the import before switching demos.", systemImage: "doc.text")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             ProgressView(value: Double(model.queue.index.map { $0 + 1 } ?? 0),
                          total: Double(max(model.queue.snippets.count, 1)))
                 .accessibilityLabel("Queue progress")
             preview("Current", snippet: model.queue.current)
             preview("Up next", snippet: model.queue.next)
             QueueControls(queue: model.queue, expanded: true)
+                .disabled(model.library.hasLoadFailed || model.isImportOpen)
             if let message = model.queue.message {
                 Text(message).font(.caption).foregroundStyle(.secondary)
             }

@@ -8,7 +8,8 @@ It is distributed **only through the Microsoft Store**, as a packaged (MSIX) app
 
 ## Using it
 
-- **Tray icon.** Click it (either button) for the quick popup: status, the current and next snippet, **Back / Start · Pause · Resume / Next**, the floating badge toggle, **Settings**, **Open editor**, and **Exit**. The gear to the left of **Badge** opens Settings directly. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
+- **Tray icon.** Click it (either button) for the quick popup: active demo, status, the current and next snippet, **Back / Start · Pause · Resume / Next**, the floating badge toggle, **Settings**, **Manage demos…**, and **Exit**. The gear to the left of **Badge** opens Settings directly; **Manage demos…** opens the editor. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
+- **Named demos.** The active demo and snippet count appear in the tray and editor. Select another demo from the tray or editor only when paused. In the editor, **Demos** lets you create, rename, duplicate, permanently delete, import, and export one demo as JSON. Each switch returns the selected demo to Ready and leaves the clipboard unchanged. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
 - **Editor.** Opens on a normal launch and from the tray. Add, edit, delete, and reorder snippets; **Start here** begins from the selected one; **Import** turns Markdown or plain text into snippets. Closing the editor keeps the app running in the tray.
 - **Paste detection** is off until you turn it on (in the editor's notice bar, the tray popup, or **Settings**). Then each **Ctrl+V** copies the next snippet after the **Next after** delay (0.10–3.00 s, default 0.35 s). Turn on **Terminal paste shortcuts** in Settings to also count **Ctrl+Shift+V** and **Shift+Insert**.
 - **Floating badge.** An optional always-on-top badge showing the current snippet's title and progress, such as `Seed demo data · 3/12`, without taking keyboard focus. Untitled snippets and queues that haven't started keep the compact progress-only badge. Long titles use an ellipsis; hover for the full title. Titles are labels and are never copied. Drag it anywhere on any display; **Reset position** puts it back in the top-right corner, and it returns there by itself if its display is unplugged.
@@ -24,7 +25,7 @@ Choose **Import**, then select **Markdown** or **Plain Text** at the top. The fo
 - **Markdown:** code blocks are selected by default, blockquoted prompts are optional, and headings supply optional titles. Each nonblank code line becomes a snippet unless **Keep each code block as one multiline snippet** is enabled.
 - **Plain Text:** each nonblank line becomes a selected snippet with no title. Whitespace, source order, and repeated lines are preserved. Markdown-looking lines are ordinary text; the whole-code-block option is hidden.
 
-Press **Preview**, review and select candidates, then append them or confirm replacing the queue. Changing formats keeps your input but clears the preview and parsing error; preview again before importing.
+Press **Preview**, review and select candidates, then append them or confirm replacing snippets in the named demo. Changing formats keeps your input but clears the preview and parsing error; preview again before importing.
 
 ## How it differs from the macOS app
 
@@ -39,7 +40,7 @@ Press **Preview**, review and select candidates, then append them or confirm rep
 | Storage | `~/Library/Application Support/ClipboardNext` | `%LOCALAPPDATA%\ClipboardNext` (redirected into the package's storage; removed on uninstall) |
 | Distribution | Homebrew cask and GitHub Releases | Microsoft Store only |
 
-`queue.json` has the same format on both platforms, so a queue file can be copied from one to the other.
+`library.json` uses the same versioned format on both platforms, so the complete local demo library can be copied between installations. **Import demo…** and **Export active demo…** in the editor's **Demos** menu move a single demo as JSON.
 
 ### Paste detection on Windows
 
@@ -107,9 +108,9 @@ For a live check, add three harmless snippets, turn on paste detection, start, a
 
 ## Storage
 
-The queue is saved atomically to `%LOCALAPPDATA%\ClipboardNext\queue.json`, with preferences beside it in `settings.json`. Because the app is packaged, Windows redirects that folder to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\ClipboardNext` and removes it when the app is uninstalled.
+The demo library is saved atomically to `%LOCALAPPDATA%\ClipboardNext\library.json`, with the last valid copy at `library.backup.json` and preferences beside it in `settings.json`. On first launch, the existing `queue.json` is imported once as **My Demo** and retained unchanged; older app versions will see that frozen queue rather than later library edits. Because the app is packaged, Windows redirects that folder to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\ClipboardNext` and removes it when the app is uninstalled.
 
-Restoring never arms the queue or changes the clipboard. A queue file that fails to load is never overwritten until you confirm **Save current queue**. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
+Restoring never arms the queue or changes the clipboard. Corrupt library files are preserved, with **Retry load** and **Restore backup…** recovery in the editor; failed saves retain edits in memory and provide **Retry save**. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
 
 ## Design notes
 

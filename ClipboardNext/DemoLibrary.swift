@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 struct SavedDemo: Codable, Equatable, Identifiable {
     var id: UUID
@@ -29,6 +30,7 @@ private struct DemoLibraryDocument: Codable {
 }
 
 @MainActor
+@Observable
 final class DemoLibraryStore {
     private(set) var demos: [SavedDemo] = []
     private(set) var activeDemoID: UUID?
@@ -39,15 +41,22 @@ final class DemoLibraryStore {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private var loadFailed = false
+    private(set) var hasSaveFailed = false
 
     var hasLoadFailed: Bool { loadFailed }
+
+    var hasBackup: Bool { FileManager.default.fileExists(atPath: backupURL.path) }
 
     var activeDemo: SavedDemo? {
         demos.first { $0.id == activeDemoID }
     }
 
     var sortedDemos: [SavedDemo] {
-        demos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        demos.sorted {
+            let left = $0.name.lowercased()
+            let right = $1.name.lowercased()
+            return left == right ? $0.name < $1.name : left < right
+        }
     }
 
     init(libraryURL: URL, legacyURL: URL) {
@@ -61,6 +70,7 @@ final class DemoLibraryStore {
 
     func load() {
         loadFailed = false
+        hasSaveFailed = false
         storageError = nil
         do {
             if FileManager.default.fileExists(atPath: libraryURL.path) {
@@ -170,7 +180,7 @@ final class DemoLibraryStore {
 
     @discardableResult
     func importDemo(_ imported: SavedDemo) -> UUID? {
-        guard validName(imported.name, excluding: imported.id), !loadFailed else { return nil }
+        guard validNameFormat(imported.name), !loadFailed else { return nil }
         let snippets = imported.snippets.map { Snippet(title: $0.title, text: $0.text) }
         var name = "\(imported.name) copy"
         var suffix = 2
@@ -215,21 +225,49 @@ final class DemoLibraryStore {
         return persist()
     }
 
+    func restoreBackup() -> Bool {
+        guard loadFailed, hasBackup else { return false }
+        do {
+            let backup = try Data(contentsOf: backupURL)
+            let document = try decoder.decode(DemoLibraryDocument.self, from: backup)
+            guard document.schemaVersion == 1 else { throw LibraryError.unsupportedVersion }
+            try validate(document.demos)
+            let recoveryURL = libraryURL.deletingLastPathComponent()
+                .appendingPathComponent("library.corrupt-\(UUID().uuidString).json")
+            let original = try Data(contentsOf: libraryURL)
+            try original.write(to: recoveryURL, options: .atomic)
+            try backup.write(to: libraryURL, options: .atomic)
+            load()
+            return !loadFailed
+        } catch {
+            storageError = "Could not restore the demo library backup: \(error.localizedDescription). The original file was preserved."
+            return false
+        }
+    }
+
     private func persist() -> Bool {
         do {
-            let document = DemoLibraryDocument(schemaVersion: 1, activeDemoID: activeDemoID ?? UUID(), demos: demos)
+            try validate(demos)
+            guard let activeDemoID, demos.contains(where: { $0.id == activeDemoID }) else {
+                throw LibraryError.invalidLibrary
+            }
+            let document = DemoLibraryDocument(schemaVersion: 1, activeDemoID: activeDemoID, demos: demos)
             let data = try encoder.encode(document)
             try FileManager.default.createDirectory(
                 at: libraryURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: libraryURL.path) {
                 let oldData = try Data(contentsOf: libraryURL)
-                _ = try encoder.decode(DemoLibraryDocument.self, from: oldData)
+                let oldDocument = try decoder.decode(DemoLibraryDocument.self, from: oldData)
+                guard oldDocument.schemaVersion == 1 else { throw LibraryError.unsupportedVersion }
+                try validate(oldDocument.demos)
                 try oldData.write(to: backupURL, options: .atomic)
             }
             try data.write(to: libraryURL, options: .atomic)
             storageError = nil
+            hasSaveFailed = false
             return true
         } catch {
+            hasSaveFailed = true
             storageError = "Could not save the demo library: \(error.localizedDescription). Your edits remain in memory."
             return false
         }
@@ -241,8 +279,13 @@ final class DemoLibraryStore {
 
     private func validName(_ name: String, excluding excludedID: UUID? = nil) -> Bool {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !value.isEmpty && !value.contains(where: \.isNewline)
+        return validNameFormat(value)
             && !demos.contains { $0.id != excludedID && $0.name.caseInsensitiveCompare(value) == .orderedSame }
+    }
+
+    private func validNameFormat(_ name: String) -> Bool {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !value.isEmpty && !value.contains(where: \.isNewline)
     }
 
     private func validate(_ demos: [SavedDemo]) throws {
@@ -252,6 +295,9 @@ final class DemoLibraryStore {
             let name = demo.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, !name.contains(where: \.isNewline),
                   names.insert(name.lowercased()).inserted else { throw LibraryError.invalidLibrary }
+            guard Set(demo.snippets.map(\.id)).count == demo.snippets.count else {
+                throw LibraryError.invalidLibrary
+            }
         }
     }
 

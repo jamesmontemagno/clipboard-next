@@ -41,6 +41,7 @@ public sealed class DemoLibraryStore
     private List<SavedDemo> _demos = [];
     private Guid? _activeDemoId;
     private bool _loadFailed;
+    private bool _saveFailed;
 
     public DemoLibraryStore(string libraryPath, string legacyQueuePath)
     {
@@ -63,6 +64,9 @@ public sealed class DemoLibraryStore
     public string? StorageError { get; private set; }
 
     public bool HasLoadFailed => _loadFailed;
+
+    public bool HasSaveFailed => _saveFailed;
+    public bool HasBackup => File.Exists(BackupPath);
 
     public bool SaveActiveSnippets(IReadOnlyList<Snippet> snippets)
     {
@@ -175,7 +179,8 @@ public sealed class DemoLibraryStore
 
     public Guid? ImportDemo(SavedDemo imported)
     {
-        if (_loadFailed)
+        if (_loadFailed || string.IsNullOrWhiteSpace(imported.Name)
+            || imported.Name.Contains('\r') || imported.Name.Contains('\n'))
         {
             return null;
         }
@@ -253,9 +258,43 @@ public sealed class DemoLibraryStore
         return !_loadFailed;
     }
 
+    public bool RestoreBackup()
+    {
+        if (!_loadFailed || !HasBackup)
+        {
+            return false;
+        }
+
+        try
+        {
+            var backup = File.ReadAllBytes(BackupPath);
+            var document = JsonSerializer.Deserialize(backup, CoreJsonContext.Default.DemoLibraryDocument)
+                ?? throw new JsonException("The backup does not contain a demo library.");
+            if (document.SchemaVersion != CurrentSchemaVersion)
+            {
+                throw new JsonException("The backup was created by a newer version of Clipboard Next.");
+            }
+
+            Validate(ToSavedDemos(document.Demos));
+            var recoveryPath = Path.Combine(
+                Path.GetDirectoryName(_libraryPath) ?? ".",
+                $"library.corrupt-{Guid.NewGuid():N}.json");
+            AtomicFile.WriteAllBytes(recoveryPath, File.ReadAllBytes(_libraryPath));
+            AtomicFile.WriteAllBytes(_libraryPath, backup);
+            Load();
+            return !_loadFailed;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FormatException)
+        {
+            StorageError = $"Could not restore the demo library backup: {ex.Message} The original file was preserved.";
+            return false;
+        }
+    }
+
     private void Load()
     {
         _loadFailed = false;
+        _saveFailed = false;
         StorageError = null;
         try
         {
@@ -306,7 +345,7 @@ public sealed class DemoLibraryStore
             _activeDemoId = _demos[0].Id;
             Persist();
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
             _loadFailed = true;
             StorageError = $"Could not load the demo library: {ex.Message} The saved files have not been replaced.";
@@ -319,10 +358,15 @@ public sealed class DemoLibraryStore
     {
         try
         {
+            Validate(_demos);
+            if (_activeDemoId is not { } activeId || _demos.All(demo => demo.Id != activeId))
+            {
+                throw new JsonException("The selected demo is missing from the library.");
+            }
             var document = new DemoLibraryDocument
             {
                 SchemaVersion = CurrentSchemaVersion,
-                ActiveDemoId = _activeDemoId,
+                ActiveDemoId = activeId,
                 Demos = _demos.Select(ToRecord).ToList(),
             };
             var bytes = JsonSerializer.SerializeToUtf8Bytes(document, CoreJsonContext.Default.DemoLibraryDocument);
@@ -330,17 +374,25 @@ public sealed class DemoLibraryStore
             if (File.Exists(_libraryPath))
             {
                 var oldBytes = File.ReadAllBytes(_libraryPath);
-                _ = JsonSerializer.Deserialize(oldBytes, CoreJsonContext.Default.DemoLibraryDocument)
+                var previous = JsonSerializer.Deserialize(oldBytes, CoreJsonContext.Default.DemoLibraryDocument)
                     ?? throw new JsonException("The existing demo library could not be validated.");
+                if (previous.SchemaVersion != CurrentSchemaVersion)
+                {
+                    throw new JsonException("The existing demo library uses an unsupported schema version.");
+                }
+
+                Validate(ToSavedDemos(previous.Demos));
                 AtomicFile.WriteAllBytes(BackupPath, oldBytes);
             }
 
             AtomicFile.WriteAllBytes(_libraryPath, bytes);
             StorageError = null;
+            _saveFailed = false;
             return true;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or FormatException)
         {
+            _saveFailed = true;
             StorageError = $"Could not save the demo library: {ex.Message} Your edits remain in memory.";
             return false;
         }
@@ -352,8 +404,7 @@ public sealed class DemoLibraryStore
     {
         var trimmed = name.Trim();
         return trimmed.Length > 0
-            && !trimmed.Contains('\r')
-            && !trimmed.Contains('\n')
+            && !trimmed.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')
             && _demos.All(demo => demo.Id == excluding || !string.Equals(demo.Name, trimmed, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -408,8 +459,7 @@ public sealed class DemoLibraryStore
         foreach (var demo in demos)
         {
             if (string.IsNullOrWhiteSpace(demo.Name)
-                || demo.Name.Contains('\r')
-                || demo.Name.Contains('\n')
+                || demo.Name.Any(character => character is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029')
                 || !names.Add(demo.Name.Trim()))
             {
                 throw new JsonException("The demo library contains invalid or duplicate names.");

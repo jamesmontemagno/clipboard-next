@@ -41,6 +41,21 @@ internal sealed class AppModel : IDisposable
 
     public DemoQueue Queue { get; }
 
+    public bool IsImportOpen { get; private set; }
+
+    public event EventHandler? Changed;
+
+    public void SetImportOpen(bool value)
+    {
+        if (IsImportOpen == value)
+        {
+            return;
+        }
+
+        IsImportOpen = value;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public PasteMonitor Monitor { get; }
 
     public PasteFlash Flash { get; }
@@ -49,7 +64,13 @@ internal sealed class AppModel : IDisposable
 
     public bool SwitchDemo(Guid id)
     {
-        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed
+        if (Library.ActiveDemoId == id)
+        {
+            return true;
+        }
+
+        if (Queue.Status == QueueStatus.Running || IsImportOpen || Queue.StorageError is not null
+            || Library.HasLoadFailed || Library.HasSaveFailed
             || !Library.Select(id) || Library.ActiveDemo is not { } demo)
         {
             return false;
@@ -61,7 +82,8 @@ internal sealed class AppModel : IDisposable
 
     public bool CreateDemo(string name, bool duplicate = false)
     {
-        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed)
+        if (Queue.Status == QueueStatus.Running || IsImportOpen || Queue.StorageError is not null
+            || Library.HasLoadFailed || Library.HasSaveFailed)
         {
             return false;
         }
@@ -77,19 +99,71 @@ internal sealed class AppModel : IDisposable
     }
 
     public bool RenameDemo(string name) =>
-        Queue.Status != QueueStatus.Running && Queue.StorageError is null && !Library.HasLoadFailed
-        && Library.RenameActive(name);
+        RenameDemoCore(name);
 
     public bool DeleteDemo()
     {
-        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed
+        if (Queue.Status == QueueStatus.Running || IsImportOpen || Queue.StorageError is not null
+            || Library.HasLoadFailed || Library.HasSaveFailed
             || !Library.DeleteActive() || Library.ActiveDemo is not { } demo)
         {
             return false;
         }
 
         Queue.LoadDocument(demo.Snippets);
+        Changed?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    private bool RenameDemoCore(string name)
+    {
+        var renamed = Queue.Status != QueueStatus.Running && !IsImportOpen && Queue.StorageError is null
+            && !Library.HasLoadFailed && !Library.HasSaveFailed && Library.RenameActive(name);
+        if (renamed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        return renamed;
+    }
+
+    public bool ImportDemo(byte[] data)
+    {
+        if (Queue.Status == QueueStatus.Running || IsImportOpen || Queue.StorageError is not null
+            || Library.HasLoadFailed || Library.HasSaveFailed
+            || Library.ImportDemoFile(data) is null || Library.ActiveDemo is not { } demo)
+        {
+            return false;
+        }
+
+        Queue.LoadDocument(demo.Snippets);
+        return true;
+    }
+
+    public byte[] ExportActiveDemo() => Library.ExportActiveDemo();
+
+    public bool RestoreLibraryBackup()
+    {
+        if (!Library.RestoreBackup() || Library.ActiveDemo is not { } demo)
+        {
+            return false;
+        }
+
+        Queue.LoadDocument(demo.Snippets);
+        return true;
+    }
+
+    public string DefaultCopyName()
+    {
+        var baseName = $"{Library.ActiveDemo?.Name ?? "My Demo"} copy";
+        var candidate = baseName;
+        for (var suffix = 2; Library.Demos.Any(demo =>
+                 string.Equals(demo.Name, candidate, StringComparison.OrdinalIgnoreCase)); suffix++)
+        {
+            candidate = $"{baseName} {suffix}";
+        }
+
+        return candidate;
     }
 
     public void Dispose()
@@ -156,6 +230,14 @@ internal sealed class PasteFlash
 
     private void OnQueueChanged(object? sender, EventArgs e)
     {
+        if (_queue.LastDetectedPaste is null && _queue.DetectedPastes == 0)
+        {
+            _seenPastes = _queue.DetectedPastes;
+            IsActive = false;
+            _timer.Stop();
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
         if (_queue.DetectedPastes == _seenPastes)
         {
             return;

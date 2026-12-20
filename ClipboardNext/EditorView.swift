@@ -26,6 +26,7 @@ struct EditorView: View {
                 Spacer()
                 DemoLibraryPicker(model: model)
                 QueueControls(queue: model.queue, selectedID: selection)
+                    .disabled(model.library.hasLoadFailed)
                 if model.queue.status != .running, selection != nil {
                     Button("Start Here") { model.queue.start(at: selection) }
                 }
@@ -61,7 +62,7 @@ struct EditorView: View {
                                 .buttonStyle(.borderless)
                                 .help("Delete snippet \(offset + 1)")
                                 .accessibilityLabel("Delete snippet \(offset + 1)")
-                                .disabled(model.queue.status == .running)
+                                .disabled(model.queue.status == .running || model.library.hasLoadFailed)
                             }
                             .padding(.vertical, 5)
                             .tag(item.id)
@@ -90,7 +91,7 @@ struct EditorView: View {
                             .help("Move down")
                     }
                     .padding(12)
-                    .disabled(model.queue.status == .running)
+                    .disabled(model.queue.status == .running || model.library.hasLoadFailed)
                 }
                 .frame(minWidth: 320)
 
@@ -114,7 +115,7 @@ struct EditorView: View {
                 }
                 .padding(20)
                 .frame(minWidth: 340, maxHeight: .infinity)
-                .disabled(model.queue.status == .running)
+                .disabled(model.queue.status == .running || model.library.hasLoadFailed)
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
@@ -143,7 +144,16 @@ struct EditorView: View {
                 if let error = model.queue.storageError ?? model.library.storageError {
                     HStack {
                         Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
-                        Button("Retry Save") { model.queue.retrySave() }
+                        Button(model.library.hasLoadFailed ? "Retry Load" : "Retry Save") {
+                            if model.library.hasLoadFailed {
+                                _ = model.retryLibraryLoad()
+                            } else {
+                                model.queue.retrySave()
+                            }
+                        }
+                        if model.library.hasBackup && model.library.hasLoadFailed {
+                            Button("Restore Backup…") { confirmingRestoreBackup = true }
+                        }
                     }
                 }
                 if let message = model.libraryMessage {
@@ -161,6 +171,8 @@ struct EditorView: View {
         .fileImporter(isPresented: $importingDemo, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                 model.importDemo(data: try Data(contentsOf: url))
             } catch {
                 model.libraryMessage = "Could not import demo: \(error.localizedDescription)"
@@ -176,27 +188,41 @@ struct EditorView: View {
                 model.libraryMessage = "Could not export demo: \(error.localizedDescription)"
             }
         }
+        .confirmationDialog("Restore the last valid demo library backup?", isPresented: $confirmingRestoreBackup) {
+            Button("Restore Backup", role: .destructive) {
+                if !model.restoreLibraryBackup() {
+                    model.libraryMessage = model.library.storageError ?? "The backup could not be restored."
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The unreadable library will be preserved before the backup replaces it.")
+        }
         .confirmationDialog("Clear all \(model.queue.snippets.count) snippets?", isPresented: $confirmingClear) {
             Button("Clear All", role: .destructive) {
                 model.queue.update([])
                 selection = nil
             }
         } message: {
-            Text("This removes every snippet from the queue. It can't be undone.")
+            Text("This removes every snippet from \(model.library.activeDemo?.name ?? "this demo"). It can't be undone.")
         }
     }
 
     @State private var confirmingClear = false
+    @State private var confirmingRestoreBackup = false
 
     private var importButton: some View {
         Button("Import…", systemImage: "square.and.arrow.down") { importing = true }
-            .disabled(model.queue.status == .running)
+            .disabled(model.queue.status == .running || model.library.hasLoadFailed)
     }
 
     private func exportActiveDemo() {
         do {
             exportDocument = DemoExportDocument(data: try model.exportActiveDemo())
-            exportFilename = (model.library.activeDemo?.name ?? "Demo") + ".json"
+            let name = model.library.activeDemo?.name ?? "Demo"
+            let safeName = name.components(separatedBy: CharacterSet(charactersIn: "/:\\"))
+                .joined(separator: "-")
+            exportFilename = safeName + ".json"
             exportingDemo = true
         } catch {
             model.libraryMessage = error.localizedDescription

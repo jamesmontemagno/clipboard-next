@@ -42,12 +42,12 @@
   <main id="main">
     <section class="section privacy policy">
       <h1>Privacy</h1>
-      <p class="fine">Last updated November 13, 2026. Applies to Clipboard Next for macOS and Clipboard Next for Windows.</p>
+      <p class="fine">Last updated December 20, 2026. Applies to Clipboard Next for macOS and Clipboard Next for Windows.</p>
       <p>Clipboard Next does not collect, transmit, sell, or share any personal data. There are no accounts, no analytics, no telemetry, no ads, and no cloud sync. The app makes no network connections.</p>
 
       <h2>What stays on your device</h2>
-      <p>Your queue (the text and optional titles of your snippets) and a few preferences, such as the paste delay and the floating badge's position, are saved in plain files on your device:</p>
-      <p>macOS: <code>~/Library/Application Support/ClipboardNext</code><br>
+      <p>Your named demo library (the demo names, snippet text, and optional titles), its last-valid backup, and a few preferences, such as the paste delay and the floating badge's position, are saved in plain files on your device. Existing <code>queue.json</code> data is retained as a migration backup:</p>
+      <p>macOS: <code>~/Library/Application Support/ClipboardNext</code> (<code>library.json</code>)<br>
         Windows: the app's own storage, shown to the app as <code>%LOCALAPPDATA%\ClipboardNext</code>, which Windows removes when you uninstall.</p>
       <p>These files are not encrypted, so avoid putting passwords or other secrets in a queue. On Windows the app also keeps a small local log of unexpected errors. It records technical details of the error only, never your snippets or anything you type.</p>
 

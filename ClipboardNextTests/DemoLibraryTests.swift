@@ -84,4 +84,43 @@ final class DemoLibraryTests: XCTestCase {
         XCTAssertNotEqual(store.activeDemo?.snippets.first?.id, originalID)
         try FileManager.default.removeItem(at: directory)
     }
+
+    func testCorruptLibraryCanRestoreValidatedBackupAfterPreservingOriginalBytes() throws {
+        let (initial, libraryURL, legacyURL, directory) = try fixture()
+        XCTAssertTrue(initial.saveActiveSnippets([Snippet(text: "backup contents")]))
+        XCTAssertTrue(initial.saveActiveSnippets([Snippet(text: "newer contents")]))
+        let invalid = Data("corrupt current library".utf8)
+        try invalid.write(to: libraryURL)
+
+        let store = DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL)
+        XCTAssertTrue(store.hasLoadFailed)
+        XCTAssertTrue(store.hasBackup)
+        XCTAssertTrue(store.restoreBackup())
+        XCTAssertEqual(store.activeDemo?.snippets.first?.text, "backup contents")
+        let preserved = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                .first { $0.lastPathComponent.hasPrefix("library.corrupt-") })
+        XCTAssertEqual(try Data(contentsOf: preserved), invalid)
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    func testSharedCrossPlatformFixtureLoadsWithoutStartingOrWritingClipboard() throws {
+        let fixtureURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/demo-library.json")
+        let legacyURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let library = DemoLibraryStore(libraryURL: fixtureURL, legacyURL: legacyURL)
+        let clipboard = FakeClipboard()
+        let queue = DemoQueue(
+            clipboard: clipboard,
+            storageURL: legacyURL,
+            saveSnippets: { _ in true },
+            loadFromStorage: false)
+        queue.loadDocument(library.activeDemo?.snippets ?? [])
+
+        XCTAssertEqual(library.activeDemo?.name, "Fixture 🧪 Demo")
+        XCTAssertEqual(library.activeDemo?.snippets.map(\.text), ["echo one\n\necho one", "second line\nthird line"])
+        XCTAssertEqual(queue.status, .idle)
+        XCTAssertEqual(clipboard.changeCount, 0)
+    }
 }

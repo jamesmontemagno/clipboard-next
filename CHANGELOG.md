@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **macOS and Windows:** Local named demo libraries with independent editing, duplication, switching, and single-demo JSON import/export. Existing `queue.json` data migrates once to **My Demo**; switching returns to Ready without changing the clipboard.
 - **macOS:** A separate sandboxed Mac App Store build configuration and Xcode Cloud archive scheme.
 - **macOS and Windows:** A remembered **Theme** setting with **System**, **Light**, and **Dark** choices. Changes apply immediately across the editor, settings, menu/tray popup, and floating badge; **System** follows the operating system's appearance.
 - **Windows:** Open the Settings flyout directly from the tray popup with the gear beside the badge control.

@@ -78,8 +78,8 @@ internal sealed class QueueFixture : IDisposable
 
     public DemoQueue Queue { get; }
 
-    public DemoQueue NewQueue(FakeClipboard clipboard, AppSettings? settings = null) =>
-        new(clipboard, StoragePath, settings ?? new AppSettings(), Scheduler.Schedule);
+    public DemoQueue NewQueue(FakeClipboard clipboard, AppSettings? settings = null, bool loadFromStorage = true) =>
+        new(clipboard, StoragePath, settings ?? new AppSettings(), Scheduler.Schedule, loadFromStorage: loadFromStorage);
 
     public void Paste(DemoQueue? queue = null)
     {

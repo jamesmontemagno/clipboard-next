@@ -146,6 +146,8 @@ public sealed class DemoQueue
         _ownedChangeCount = null;
         Message = null;
         StorageError = null;
+        DetectedPastes = 0;
+        LastDetectedPaste = null;
         RaiseChanged();
     }
 
