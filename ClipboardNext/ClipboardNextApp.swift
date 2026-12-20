@@ -51,6 +51,7 @@ final class AppModel {
     let queue: DemoQueue
     let monitor: ClipboardMonitor
     let badge: FloatingBadge
+    let typing: TypingController
     var showingSettings = false
     var isImportOpen = false
     var libraryMessage: String?
@@ -75,6 +76,7 @@ final class AppModel {
         }
         monitor = ClipboardMonitor(queue: queue)
         badge = FloatingBadge(queue: queue, library: library)
+        typing = TypingController(queue: queue)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             monitor.start()
         }

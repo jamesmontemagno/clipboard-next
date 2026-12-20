@@ -35,7 +35,7 @@ Press **Preview**, review and select candidates, then append them or confirm rep
 | Home | Menu bar extra | Notification-area icon with a popup |
 | Paste shortcut | Command-V | Ctrl+V, plus optional Ctrl+Shift+V and Shift+Insert |
 | Detection | Listen-only event tap; needs the Input Monitoring permission | Listen-only low-level keyboard hook; no system permission, but off until you turn it on |
-| Type current snippet | Not available; typing would require Accessibility permission | Experimental source-only opt-in action; not in the current Store release |
+| Type current snippet | Experimental opt-in action in non-sandboxed source builds; requires Accessibility and event-posting permission | Experimental source-only opt-in action; not in the current Store release |
 | Progress while running | Text in the menu bar | Tray tooltip, a dot on the tray icon, and the badge |
 | Confirmations and settings | Dialogs and sheets | Flyouts; import is a page inside the editor |
 | Line endings | LF | LF in the queue file; CR LF on the clipboard, as Windows apps expect |
@@ -56,7 +56,7 @@ Paste detection never blocks, changes, or records a keystroke. It examines keys 
 
 ### For app-hotkeytyper users
 
-Clipboard Next is not a drop-in replacement for app-hotkeytyper in the current Store release. The Windows typing action described above is opt-in and remains unreleased; macOS stays paste-only because typing into other apps would require Accessibility permission. Normal clipboard and paste workflows do not require that permission. Review the release notes before relying on any typing replacement.
+Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. The Windows typing action described above and the macOS action are opt-in and remain unreleased. The macOS action requires Accessibility and event-posting permissions and is disabled in the sandboxed Mac App Store build; normal clipboard and paste workflows do not require those permissions. Review the release notes before relying on any typing replacement.
 
 ## Requirements
 

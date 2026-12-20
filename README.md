@@ -94,7 +94,9 @@ All commands are copied as plain text, never executed, and the app never presses
 
 ### For app-hotkeytyper users
 
-Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. The Windows **Type current snippet** action is being evaluated in source and is not yet available through the Microsoft Store. macOS remains paste-only: typing into another app would require Accessibility permission, and normal Clipboard Next use will not request it.
+Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. **Type Current Snippet** is experimental and unreleased on macOS and Windows. On macOS, enable it explicitly in Settings, grant Accessibility and keyboard-event-posting permission, start the queue, focus an accessible text field in another app, and press **Control-Shift-F12** (or select **Control-Shift-F11**). Choose the typing speed in Settings; the non-activating progress panel offers **Cancel**. The action accepts only single-line snippets, checks the foreground app, window and focused control before each character, and never presses Return or advances the queue. It stops on a detected focus or queue change. Posting provides no delivery confirmation, and focus can change between the check and delivery: test with harmless text before presenting. Secure fields and controls that do not expose usable accessibility information are unsupported.
+
+The sandboxed Mac App Store build keeps this action disabled. Normal clipboard and paste use never requests the additional typing permissions. Windows Store availability is described in the [Windows guide](windows/README.md).
 
 ## Storage
 

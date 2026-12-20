@@ -64,7 +64,7 @@ final class DemoQueue {
     @ObservationIgnored private let schedule: @MainActor (Int, @escaping @MainActor () -> Void) -> (() -> Void)
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let saveSnippets: (([Snippet]) -> Bool)?
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored private var pasteKeyDown = false
 
     var current: Snippet? {
