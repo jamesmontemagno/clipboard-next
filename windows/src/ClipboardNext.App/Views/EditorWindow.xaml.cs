@@ -95,11 +95,14 @@ public sealed partial class EditorWindow : Window
 
         var queue = Queue;
         var running = IsRunning;
+        var canControl = !_model.IsImportOpen && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        var canEdit = canControl && !running;
         var count = queue.Snippets.Count;
         if (_observedActiveDemoId != _model.Library.ActiveDemoId)
         {
             _observedActiveDemoId = _model.Library.ActiveDemoId;
             _selectedId = null;
+            ResetDemoActions();
         }
 
         if (_selectedId is { } selected && !queue.Snippets.Any(snippet => snippet.Id == selected))
@@ -111,13 +114,11 @@ public sealed partial class EditorWindow : Window
             ? $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {_model.Typer.Message}"
             : $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {queue.Status.DisplayName()} · {queue.Progress}";
         RefreshDemoPicker();
-        SyncRows();
+        SyncRows(canEdit);
         EmptyQueueState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var index = SelectedIndex();
-        StartHereButton.Visibility = !running && index is not null ? Visibility.Visible : Visibility.Collapsed;
-        var canEdit = !running && !_model.IsImportOpen
-            && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        StartHereButton.Visibility = canEdit && index is not null ? Visibility.Visible : Visibility.Collapsed;
         AddButton.IsEnabled = canEdit;
         ClearAllButton.IsEnabled = canEdit && count > 0;
         ClearAllPrompt.Text = count == 1
@@ -126,22 +127,20 @@ public sealed partial class EditorWindow : Window
         MoveUpButton.IsEnabled = canEdit && index > 0;
         MoveDownButton.IsEnabled = canEdit && index < count - 1;
         ImportButton.IsEnabled = canEdit;
-        Controls.IsEnabled = canEdit;
-        DemoPicker.IsEnabled = !running && !_model.IsImportOpen && queue.StorageError is null
-            && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
-        ManageDemosButton.IsEnabled = !running && !_model.IsImportOpen && queue.StorageError is null
-            && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        Controls.IsEnabled = canControl;
+        DemoPicker.IsEnabled = canEdit && queue.StorageError is null;
+        ManageDemosButton.IsEnabled = canEdit && queue.StorageError is null;
         ToolTipService.SetToolTip(DemoPicker, running ? "Pause to switch demos." : "Select the active demo.");
         DemoActionsPanel.IsEnabled = canEdit;
 
-        RefreshSnippetEditor(index, running);
+        RefreshSnippetEditor(index, canEdit);
         RefreshSettings();
         RefreshNotices();
     }
 
     // Updates rows in place while the queue holds the same snippets in the same order, and
     // rebuilds the list only when snippets were added, removed, or moved.
-    private void SyncRows()
+    private void SyncRows(bool canEdit)
     {
         var snippets = Queue.Snippets;
         var sameOrder = _rows.Count == snippets.Count;
@@ -167,7 +166,7 @@ public sealed partial class EditorWindow : Window
 
             for (var i = 0; i < snippets.Count; i++)
             {
-                _rows[i].Update(i + 1, snippets[i], Queue.Index == i, Queue.OwnsClipboard, canDelete: !IsRunning);
+                _rows[i].Update(i + 1, snippets[i], Queue.Index == i, Queue.OwnsClipboard, canDelete: canEdit);
             }
 
             var selectedItem = _rows.FirstOrDefault(row => row.Id == _selectedId)?.Item;
@@ -182,7 +181,7 @@ public sealed partial class EditorWindow : Window
         }
     }
 
-    private void RefreshSnippetEditor(int? index, bool running)
+    private void RefreshSnippetEditor(int? index, bool canEdit)
     {
         if (index is not { } position)
         {
@@ -206,8 +205,8 @@ public sealed partial class EditorWindow : Window
             SnippetBox.Text = snippet.Text;
         }
 
-        TitleBox.IsEnabled = !running && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
-        SnippetBox.IsEnabled = !running && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        TitleBox.IsEnabled = canEdit;
+        SnippetBox.IsEnabled = canEdit;
     }
 
     private void RefreshSettings()
@@ -439,6 +438,7 @@ public sealed partial class EditorWindow : Window
 
     private void OnConfirmRestoreBackupClick(object sender, RoutedEventArgs e)
     {
+        RestoreBackupButton.Flyout.Hide();
         if (!_model.RestoreLibraryBackup())
         {
             MessageBar.Message = _model.Library.StorageError ?? "The library backup could not be restored.";
@@ -500,15 +500,19 @@ public sealed partial class EditorWindow : Window
             return;
         }
 
-        DemoNamePanel.Visibility = Visibility.Collapsed;
-        DemoActionsPanel.Visibility = Visibility.Visible;
+        ResetDemoActions();
         Refresh();
     }
 
-    private void OnCancelDemoNameClick(object sender, RoutedEventArgs e)
+    private void OnCancelDemoActionClick(object sender, RoutedEventArgs e) => ResetDemoActions();
+
+    private void ResetDemoActions()
     {
         DemoNamePanel.Visibility = Visibility.Collapsed;
+        DeleteDemoPanel.Visibility = Visibility.Collapsed;
         DemoActionsPanel.Visibility = Visibility.Visible;
+        DemoNameBox.Text = string.Empty;
+        DeleteDemoPrompt.Text = string.Empty;
     }
 
     private void OnDeleteDemoClick(object sender, RoutedEventArgs e)
@@ -528,15 +532,8 @@ public sealed partial class EditorWindow : Window
             MessageBar.IsOpen = true;
         }
 
-        DeleteDemoPanel.Visibility = Visibility.Collapsed;
-        DemoActionsPanel.Visibility = Visibility.Visible;
+        ResetDemoActions();
         Refresh();
-    }
-
-    private void OnCancelDeleteDemoClick(object sender, RoutedEventArgs e)
-    {
-        DeleteDemoPanel.Visibility = Visibility.Collapsed;
-        DemoActionsPanel.Visibility = Visibility.Visible;
     }
 
     private async void OnImportDemoClick(object sender, RoutedEventArgs e)

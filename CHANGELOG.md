@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Windows:** The editor keeps playback controls available while running and clears pending name and delete prompts when you switch demos.
 - **macOS:** Set the app category to **Developer Tools** so Xcode no longer warns that the target has no category.
 - **macOS and Windows:** Website-only changes no longer trigger the macOS app build; automatic app checks are scoped to their platform's files and build workflow.
 - **macOS and Windows:** Website links include a branded social preview image, complete Open Graph/Twitter metadata, and improved search metadata for the app, privacy policy, and launch trailer.
