@@ -366,6 +366,38 @@
                                             Toggled="OnTerminalShortcutsToggled" />
                                     </toolkit:SettingsCard>
                                     <toolkit:SettingsCard
+                                        AutomationProperties.AutomationId="TypeCurrentSnippetCard"
+                                        Description="Explicitly type the current single-line snippet into another app. Off by default; stops if focus changes and never presses Enter."
+                                        Header="Type current snippet">
+                                        <StackPanel Width="250" Spacing="6">
+                                            <ToggleSwitch
+                                                x:Name="TypeCurrentSnippetSwitch"
+                                                AutomationProperties.Name="Type current snippet"
+                                                Toggled="OnTypeCurrentSnippetToggled" />
+                                            <ComboBox
+                                                x:Name="TypeCurrentSnippetShortcutComboBox"
+                                                AutomationProperties.Name="Typing shortcut"
+                                                SelectionChanged="OnTypeCurrentSnippetShortcutChanged">
+                                                <ComboBoxItem Content="Ctrl+Shift+F12" />
+                                                <ComboBoxItem Content="Ctrl+Shift+F11" />
+                                            </ComboBox>
+                                            <Slider
+                                                x:Name="TypeSpeedSlider"
+                                                AutomationProperties.Name="Typing speed"
+                                                Maximum="120"
+                                                Minimum="1"
+                                                StepFrequency="1"
+                                                ValueChanged="OnTypeSpeedChanged" />
+                                            <TextBlock
+                                                x:Name="TypeSpeedText"
+                                                Style="{StaticResource SecondaryCaptionTextStyle}" />
+                                            <TextBlock
+                                                x:Name="TypingStatusText"
+                                                Style="{StaticResource SecondaryCaptionTextStyle}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </toolkit:SettingsCard>
+                                    <toolkit:SettingsCard
                                         AutomationProperties.AutomationId="NextAfterCard"
                                         Description="Wait after a paste before the next snippet is copied. Raise it if a slow app pastes the wrong snippet."
                                         Header="Next after">

@@ -23,6 +23,12 @@ internal sealed class AppSettingsData
 
     public bool DetectTerminalPasteShortcuts { get; set; }
 
+    public bool TypeCurrentSnippetEnabled { get; set; }
+
+    public int TypeCurrentSnippetShortcut { get; set; }
+
+    public int TypeCurrentSnippetSpeed { get; set; }
+
     public ImportFormat ImportFormat { get; set; }
 
     public AppTheme Theme { get; set; }
@@ -122,6 +128,36 @@ public sealed class AppSettings
         set
         {
             _data.DetectTerminalPasteShortcuts = value;
+            Save();
+        }
+    }
+
+    public bool TypeCurrentSnippetEnabled
+    {
+        get => _data.TypeCurrentSnippetEnabled;
+        set
+        {
+            _data.TypeCurrentSnippetEnabled = value;
+            Save();
+        }
+    }
+
+    public int TypeCurrentSnippetShortcut
+    {
+        get => _data.TypeCurrentSnippetShortcut is 1 ? 1 : 0;
+        set
+        {
+            _data.TypeCurrentSnippetShortcut = value is 1 ? 1 : 0;
+            Save();
+        }
+    }
+
+    public int TypeCurrentSnippetSpeed
+    {
+        get => Math.Clamp(_data.TypeCurrentSnippetSpeed is 0 ? 25 : _data.TypeCurrentSnippetSpeed, 1, 120);
+        set
+        {
+            _data.TypeCurrentSnippetSpeed = Math.Clamp(value, 1, 120);
             Save();
         }
     }

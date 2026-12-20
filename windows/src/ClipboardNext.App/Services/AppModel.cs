@@ -10,10 +10,14 @@ namespace ClipboardNext.App;
 internal sealed class AppModel : IDisposable
 {
     private static readonly TimeSpan ClipboardPollInterval = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan TypingStatusDuration = TimeSpan.FromSeconds(1);
 
     private readonly DispatcherQueue _dispatcher;
     private readonly SystemClipboard _clipboard = new();
     private readonly DispatcherQueueTimer _clipboardTimer;
+    private readonly DispatcherQueueTimer _typingStatusTimer;
+    private Guid? _typingSnippetId;
+    private string? _typingSnippetText;
 
     public AppModel(DispatcherQueue dispatcher)
     {
@@ -25,13 +29,24 @@ internal sealed class AppModel : IDisposable
             saveSnippets: snippets => Library.SaveActiveSnippets(snippets),
             loadFromStorage: false);
         Queue.LoadDocument(Library.ActiveDemo?.Snippets ?? []);
-        Monitor = new PasteMonitor(Queue, Settings, dispatcher);
+        Typer = new CurrentSnippetTyper(new WindowsForegroundTarget(), new WindowsCharacterInput(), (uint)Environment.ProcessId);
+        Monitor = new PasteMonitor(Queue, Settings, dispatcher, StartTypingCurrentSnippet);
         Flash = new PasteFlash(Queue, dispatcher);
         Badge = new FloatingBadge(this);
+        Typer.Changed += OnTyperChanged;
 
         _clipboardTimer = dispatcher.CreateTimer();
         _clipboardTimer.Interval = ClipboardPollInterval;
         _clipboardTimer.Tick += (_, _) => Queue.CheckClipboard();
+        _typingStatusTimer = dispatcher.CreateTimer();
+        _typingStatusTimer.Interval = TypingStatusDuration;
+        _typingStatusTimer.IsRepeating = false;
+        _typingStatusTimer.Tick += (_, _) =>
+        {
+            IsTypingStatusVisible = false;
+            Badge.HideAfterTyping();
+            Changed?.Invoke(this, EventArgs.Empty);
+        };
         Queue.Changed += OnQueueChanged;
     }
 
@@ -42,6 +57,8 @@ internal sealed class AppModel : IDisposable
     public DemoQueue Queue { get; }
 
     public bool IsImportOpen { get; private set; }
+
+    public bool IsTypingStatusVisible { get; private set; }
 
     public event EventHandler? Changed;
 
@@ -58,9 +75,20 @@ internal sealed class AppModel : IDisposable
 
     public PasteMonitor Monitor { get; }
 
+    public CurrentSnippetTyper Typer { get; }
+
     public PasteFlash Flash { get; }
 
     public FloatingBadge Badge { get; }
+
+    public void SetTypeCurrentSnippetEnabled(bool enabled)
+    {
+        Monitor.SetTypeCurrentSnippetEnabled(enabled);
+        if (!enabled)
+        {
+            Typer.Cancel();
+        }
+    }
 
     public bool SwitchDemo(Guid id)
     {
@@ -170,6 +198,9 @@ internal sealed class AppModel : IDisposable
     {
         Queue.Changed -= OnQueueChanged;
         _clipboardTimer.Stop();
+        _typingStatusTimer.Stop();
+        Typer.Cancel();
+        Typer.Changed -= OnTyperChanged;
         Monitor.Dispose();
         Badge.Close();
         _clipboard.Dispose();
@@ -178,6 +209,12 @@ internal sealed class AppModel : IDisposable
     // Watching for another app's copy only matters while the queue's snippet is on the clipboard.
     private void OnQueueChanged(object? sender, EventArgs e)
     {
+        if (Typer.IsTyping && (Queue.Status != QueueStatus.Running
+            || Queue.Current?.Id != _typingSnippetId || Queue.Current?.Text != _typingSnippetText))
+        {
+            Typer.Cancel();
+        }
+
         if (!Queue.OwnsClipboard)
         {
             _clipboardTimer.Stop();
@@ -186,6 +223,32 @@ internal sealed class AppModel : IDisposable
         {
             _clipboardTimer.Start();
         }
+    }
+
+    private void StartTypingCurrentSnippet()
+    {
+        if (!Settings.TypeCurrentSnippetEnabled || Queue.Status != QueueStatus.Running
+            || Queue.Current is not { } snippet)
+        {
+            return;
+        }
+
+        _typingSnippetId = snippet.Id;
+        _typingSnippetText = snippet.Text;
+        _ = Typer.TypeAsync(snippet.Text, Settings.TypeCurrentSnippetSpeed);
+    }
+
+    private void OnTyperChanged(object? sender, EventArgs e)
+    {
+        _typingStatusTimer.Stop();
+        IsTypingStatusVisible = Typer.Message is not null;
+        Badge.ShowForTyping();
+        if (!Typer.IsTyping && IsTypingStatusVisible)
+        {
+            _typingStatusTimer.Start();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private Action Schedule(int milliseconds, Action action)
@@ -256,6 +319,8 @@ internal sealed class FloatingBadge
 {
     private readonly AppModel _model;
     private BadgeWindow? _window;
+    private bool _shown;
+    private bool _shownForTyping;
 
     public FloatingBadge(AppModel model)
     {
@@ -279,13 +344,38 @@ internal sealed class FloatingBadge
             {
                 Show();
             }
+            else if (_model.Typer.IsTyping)
+            {
+                _shownForTyping = true;
+            }
             else
             {
                 _window?.AppWindow.Hide();
+                _shown = false;
             }
 
             Changed?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    public void ShowForTyping()
+    {
+        if (!_shown)
+        {
+            _shownForTyping = true;
+            Show();
+        }
+    }
+
+    public void HideAfterTyping()
+    {
+        if (_shownForTyping && !IsVisible)
+        {
+            _window?.AppWindow.Hide();
+            _shown = false;
+        }
+
+        _shownForTyping = false;
     }
 
     /// <summary>Shows the badge at launch if it was showing when the app last ran.</summary>
@@ -308,11 +398,18 @@ internal sealed class FloatingBadge
     {
         _window?.Close();
         _window = null;
+        _shown = false;
     }
 
     private void Show()
     {
+        if (_shown)
+        {
+            return;
+        }
+
         _window ??= new BadgeWindow(_model);
         _window.ShowBadge();
+        _shown = true;
     }
 }

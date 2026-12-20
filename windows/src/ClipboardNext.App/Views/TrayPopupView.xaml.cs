@@ -59,7 +59,7 @@ public sealed partial class TrayPopupView : UserControl
     private void Refresh()
     {
         var queue = _model.Queue;
-        StatusText.Text = queue.Status.DisplayName();
+        StatusText.Text = _model.IsTypingStatusVisible ? _model.Typer.Message ?? "Typing" : queue.Status.DisplayName();
         ProgressText.Text = $"{_model.Library.ActiveDemo?.Name ?? "Unavailable"} · {queue.Progress}";
         RefreshDemoPicker();
         CurrentText.Text = queue.Current?.Text ?? "—";

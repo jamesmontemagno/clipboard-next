@@ -107,7 +107,9 @@ public sealed partial class EditorWindow : Window
             _selectedId = null;
         }
 
-        StatusText.Text = $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {queue.Status.DisplayName()} · {queue.Progress}";
+        StatusText.Text = _model.IsTypingStatusVisible
+            ? $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {_model.Typer.Message}"
+            : $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {queue.Status.DisplayName()} · {queue.Progress}";
         RefreshDemoPicker();
         SyncRows();
         EmptyQueueState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -214,6 +216,17 @@ public sealed partial class EditorWindow : Window
         DetectionSwitch.IsOn = detectionEnabled;
         TerminalSwitch.IsOn = _model.Monitor.DetectTerminalShortcuts;
         TerminalSwitch.IsEnabled = detectionEnabled;
+        TypeCurrentSnippetSwitch.IsOn = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeCurrentSnippetShortcutComboBox.SelectedIndex = _model.Settings.TypeCurrentSnippetShortcut;
+        TypeCurrentSnippetShortcutComboBox.IsEnabled = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeSpeedSlider.Value = _model.Settings.TypeCurrentSnippetSpeed;
+        TypeSpeedSlider.IsEnabled = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeSpeedText.Text = $"{_model.Settings.TypeCurrentSnippetSpeed} characters per second";
+        TypingStatusText.Text = !_model.Settings.TypeCurrentSnippetEnabled
+            ? "Disabled. No typing shortcut is monitored."
+            : _model.Monitor.TypingError
+                ?? _model.Typer.Message
+                ?? "Start the queue, focus a text field in another app, then use the configured shortcut.";
 
         var delay = Queue.AdvanceDelayMilliseconds;
         if ((int)Math.Round(DelaySlider.Value) != delay)
@@ -596,6 +609,32 @@ public sealed partial class EditorWindow : Window
         if (_ready && TerminalSwitch.IsOn != _model.Monitor.DetectTerminalShortcuts)
         {
             _model.Monitor.DetectTerminalShortcuts = TerminalSwitch.IsOn;
+        }
+    }
+
+    private void OnTypeCurrentSnippetToggled(object sender, RoutedEventArgs e)
+    {
+        if (_ready && TypeCurrentSnippetSwitch.IsOn != _model.Settings.TypeCurrentSnippetEnabled)
+        {
+            _model.SetTypeCurrentSnippetEnabled(TypeCurrentSnippetSwitch.IsOn);
+        }
+    }
+
+    private void OnTypeCurrentSnippetShortcutChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && TypeCurrentSnippetShortcutComboBox.SelectedIndex >= 0
+            && TypeCurrentSnippetShortcutComboBox.SelectedIndex != _model.Settings.TypeCurrentSnippetShortcut)
+        {
+            _model.Monitor.SetTypeCurrentSnippetShortcut(TypeCurrentSnippetShortcutComboBox.SelectedIndex);
+        }
+    }
+
+    private void OnTypeSpeedChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            _model.Settings.TypeCurrentSnippetSpeed = (int)Math.Round(e.NewValue);
+            TypeSpeedText.Text = $"{_model.Settings.TypeCurrentSnippetSpeed} characters per second";
         }
     }
 

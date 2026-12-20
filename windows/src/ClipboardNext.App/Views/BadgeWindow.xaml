@@ -42,6 +42,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid
                 Width="16"
@@ -96,6 +97,19 @@
                     Fill="{ThemeResource SystemFillColorSuccessBrush}"
                     Visibility="Collapsed" />
             </Grid>
+            <Button
+                x:Name="CancelTypingButton"
+                Grid.Column="5"
+                Width="22"
+                Height="22"
+                Margin="7,0,0,0"
+                Padding="0"
+                AutomationProperties.Name="Cancel typing"
+                Click="OnCancelTypingClick"
+                IsTabStop="False"
+                Visibility="Collapsed">
+                <FontIcon FontSize="12" Glyph="&#xE711;" />
+            </Button>
         </Grid>
     </Grid>
 </Window>

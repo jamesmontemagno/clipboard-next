@@ -12,6 +12,7 @@ It is distributed **only through the Microsoft Store**, as a packaged (MSIX) app
 - **Named demos.** The active demo and snippet count appear in the tray and editor. Select another demo from the tray or editor only when paused. In the editor, **Demos** lets you create, rename, duplicate, permanently delete, import, and export one demo as JSON. Each switch returns the selected demo to Ready and leaves the clipboard unchanged. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
 - **Editor.** Opens on a normal launch and from the tray. Add, edit, delete, and reorder snippets; **Start here** begins from the selected one; **Import** turns Markdown or plain text into snippets. Closing the editor keeps the app running in the tray.
 - **Paste detection** is off until you turn it on (in the editor's notice bar, the tray popup, or **Settings**). Then each **Ctrl+V** copies the next snippet after the **Next after** delay (0.10–3.00 s, default 0.35 s). Turn on **Terminal paste shortcuts** in Settings to also count **Ctrl+Shift+V** and **Shift+Insert**.
+- **Type current snippet (unreleased).** An opt-in Windows action is being evaluated in this source change; it is **not in the current Microsoft Store release**. When enabled in **Settings**, **Ctrl+Shift+F12** or **Ctrl+Shift+F11** explicitly types the current snippet into the focused app. The queue must be running. Choose the shortcut and speed (1–120 characters per second) in Settings. It accepts only single-line text, checks the same foreground window and focused control before each character, stops on focus change or rejected input, shows a temporary non-activating progress badge with **Cancel**, and never presses Enter. It does not type on import, library switch, or queue edits.
 - **Floating badge.** An optional always-on-top badge showing the current snippet's title and progress, such as `Seed demo data · 3/12`, without taking keyboard focus. Untitled snippets and queues that haven't started keep the compact progress-only badge. Long titles use an ellipsis; hover for the full title. Titles are labels and are never copied. Drag it anywhere on any display; **Reset position** puts it back in the top-right corner, and it returns there by itself if its display is unplugged.
 - **Start with Windows** (Settings) starts the app quietly in the tray at sign-in.
 - **Theme** (Settings) offers **System**, **Light**, and **Dark**. The choice is remembered and applies immediately to the editor, settings flyouts, tray popup, and floating badge. **System** (the default) follows Windows, including appearance changes while the app is running.
@@ -34,6 +35,7 @@ Press **Preview**, review and select candidates, then append them or confirm rep
 | Home | Menu bar extra | Notification-area icon with a popup |
 | Paste shortcut | Command-V | Ctrl+V, plus optional Ctrl+Shift+V and Shift+Insert |
 | Detection | Listen-only event tap; needs the Input Monitoring permission | Listen-only low-level keyboard hook; no system permission, but off until you turn it on |
+| Type current snippet | Not available; typing would require Accessibility permission | Experimental source-only opt-in action; not in the current Store release |
 | Progress while running | Text in the menu bar | Tray tooltip, a dot on the tray icon, and the badge |
 | Confirmations and settings | Dialogs and sheets | Flyouts; import is a page inside the editor |
 | Line endings | LF | LF in the queue file; CR LF on the clipboard, as Windows apps expect |
@@ -44,13 +46,17 @@ Press **Preview**, review and select candidates, then append them or confirm rep
 
 ### Paste detection on Windows
 
-The keyboard hook never blocks, changes, or records a keystroke. It examines keys only while a queue is running, and then only V and Insert, to recognize a paste gesture. It ignores key repeats and pastes inside Clipboard Next.
+Paste detection never blocks, changes, or records a keystroke. It examines keys only while a queue is running, and then only V and Insert, to recognize a paste gesture. If the unreleased typing action is explicitly enabled, the hook additionally watches only the configured Ctrl+Shift+F12 or Ctrl+Shift+F11 shortcut while the queue is running and consumes that shortcut; no other typing is recorded.
 
 - **Elevated windows.** Windows does not deliver keystrokes typed into a window running as administrator to a non-elevated app. Pastes into an elevated terminal are not detected; use **Next**.
 - **Not a paste.** Win+V (clipboard history) and Ctrl+Alt+V (Paste Special) are ignored, as is AltGr+V. Right-click and menu Paste are not detected.
 - **Ctrl+Shift+V** is the paste shortcut in some terminals but means something else in some apps (Markdown preview in VS Code's editor, for example). That is why **Terminal paste shortcuts** is off by default; like the macOS app, only the plain paste shortcut counts until you say otherwise.
 - **A detected gesture is not proof of a successful paste.** Leave a beat between pastes, and test your terminal or editor before presenting.
 - **Clipboard sync tools** (remote desktop, virtual machines, clipboard managers) can republish the same text. The queue only pauses when the clipboard's text actually differs from the current snippet.
+
+### For app-hotkeytyper users
+
+Clipboard Next is not a drop-in replacement for app-hotkeytyper in the current Store release. The Windows typing action described above is opt-in and remains unreleased; macOS stays paste-only because typing into other apps would require Accessibility permission. Normal clipboard and paste workflows do not require that permission. Review the release notes before relying on any typing replacement.
 
 ## Requirements
 

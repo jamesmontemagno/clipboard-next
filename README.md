@@ -92,6 +92,10 @@ Automatic detection observes an unmodified Command-V gesture on the physical V k
 
 All commands are copied as plain text, never executed, and the app never presses Return. Multiline text can still execute when pasted into some terminals: review imported content before use.
 
+### For app-hotkeytyper users
+
+Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. The Windows **Type current snippet** action is being evaluated in source and is not yet available through the Microsoft Store. macOS remains paste-only: typing into another app would require Accessibility permission, and normal Clipboard Next use will not request it.
+
 ## Storage
 
 The named demo library is saved atomically to:
