@@ -35,6 +35,7 @@
                 <FontIcon FontSize="16" Glyph="&#xE72B;" />
             </Button>
             <TextBlock
+                x:Name="ImportDestinationText"
                 Grid.Column="1"
                 VerticalAlignment="Center"
                 Style="{StaticResource TitleTextBlockStyle}"
@@ -173,18 +174,20 @@
                 Grid.Column="4"
                 AutomationProperties.AutomationId="ImportReplaceButton"
                 Click="OnReplaceClick"
-                Content="Replace queue…">
+                Content="Replace snippets…">
                 <FlyoutBase.AttachedFlyout>
                     <Flyout x:Name="ReplaceFlyout" Placement="Top">
                         <StackPanel MaxWidth="280" Spacing="12">
                             <TextBlock
                                 Style="{StaticResource BodyStrongTextBlockStyle}"
-                                Text="Replace all existing snippets?"
+                                x:Name="ReplacePrompt"
+                                Text="Replace all snippets in this demo?"
                                 TextWrapping="Wrap" />
                             <Button
                                 AutomationProperties.AutomationId="ConfirmReplaceQueueButton"
                                 Click="OnReplaceConfirmed"
-                                Content="Replace queue" />
+                                x:Name="ConfirmReplaceButton"
+                                Content="Replace snippets" />
                         </StackPanel>
                     </Flyout>
                 </FlyoutBase.AttachedFlyout>
@@ -194,7 +197,7 @@
                 Grid.Column="5"
                 AutomationProperties.AutomationId="ImportAppendButton"
                 Click="OnAppendClick"
-                Content="Append to queue"
+                Content="Append to demo"
                 Style="{StaticResource AccentButtonStyle}" />
         </Grid>
     </Grid>

@@ -5,10 +5,9 @@ using Microsoft.UI.Dispatching;
 namespace ClipboardNext.App;
 
 /// <summary>
-/// Detects the paste shortcut system-wide with a listen-only low-level keyboard hook, the Windows
-/// counterpart of the macOS app's event tap. It never blocks, changes, or records a keystroke:
-/// every key is passed on untouched, keys are only examined while a queue is running, and of
-/// those only V and Insert are looked at, to tell the queue "a paste just happened".
+/// Detects paste shortcuts and, when explicitly enabled, the configured type-current-snippet
+/// shortcut with a low-level keyboard hook. Paste detection is listen-only; only the configured
+/// typing shortcut is consumed, and no other key is examined for that feature.
 /// <para>
 /// The hook lives on its own thread with its own message loop. Windows calls a low-level hook
 /// synchronously for every keystroke in every app, so it must never wait on the UI thread.
@@ -31,6 +30,8 @@ internal sealed class PasteMonitor : IDisposable
     private const int VK_SHIFT = 0x10;
     private const int VK_CONTROL = 0x11;
     private const int VK_MENU = 0x12;
+    private const int VK_F11 = 0x7A;
+    private const int VK_F12 = 0x7B;
     private const int VK_LWIN = 0x5B;
     private const int VK_RWIN = 0x5C;
 
@@ -40,6 +41,8 @@ internal sealed class PasteMonitor : IDisposable
     private readonly DemoQueue _queue;
     private readonly AppSettings _settings;
     private readonly DispatcherQueue _dispatcher;
+    private readonly IForegroundTarget _foreground;
+    private readonly Action<ForegroundTarget?> _typeCurrentSnippet;
     private readonly uint _processId = (uint)Environment.ProcessId;
     private readonly ManualResetEventSlim _started = new(false);
 
@@ -50,18 +53,31 @@ internal sealed class PasteMonitor : IDisposable
     private int _hookError;
     private int _armed;
     private int _terminalShortcuts;
+    private int _typingEnabled;
+    private int _typingShortcut;
+    private Snippet? _runningSnippet;
 
     // Touched only on the hook thread.
     private bool _vDown;
     private bool _insertDown;
     private int _gestureKey;
+    private int _consumedTypingKey;
 
-    public PasteMonitor(DemoQueue queue, AppSettings settings, DispatcherQueue dispatcher)
+    public PasteMonitor(
+        DemoQueue queue,
+        AppSettings settings,
+        DispatcherQueue dispatcher,
+        IForegroundTarget foreground,
+        Action<ForegroundTarget?> typeCurrentSnippet)
     {
         _queue = queue;
         _settings = settings;
         _dispatcher = dispatcher;
+        _foreground = foreground;
+        _typeCurrentSnippet = typeCurrentSnippet;
         _terminalShortcuts = settings.DetectTerminalPasteShortcuts ? 1 : 0;
+        _typingEnabled = settings.TypeCurrentSnippetEnabled ? 1 : 0;
+        _typingShortcut = settings.TypeCurrentSnippetShortcut;
         _queue.Changed += OnQueueChanged;
     }
 
@@ -74,6 +90,8 @@ internal sealed class PasteMonitor : IDisposable
     public bool IsMonitoring { get; private set; }
 
     public string? Error { get; private set; }
+
+    public string? TypingError { get; private set; }
 
     /// <summary>Whether Ctrl+Shift+V and Shift+Insert also count as a paste.</summary>
     public bool DetectTerminalShortcuts
@@ -90,7 +108,7 @@ internal sealed class PasteMonitor : IDisposable
     /// <summary>Starts monitoring at launch if the user turned paste detection on earlier.</summary>
     public void Start()
     {
-        if (_settings.PasteDetectionEnabled)
+        if (_settings.PasteDetectionEnabled || _settings.TypeCurrentSnippetEnabled)
         {
             Install();
         }
@@ -107,8 +125,38 @@ internal sealed class PasteMonitor : IDisposable
     public void Disable()
     {
         _settings.PasteDetectionEnabled = false;
-        Uninstall();
+        if (!_settings.TypeCurrentSnippetEnabled)
+        {
+            Uninstall();
+        }
+
+        IsMonitoring = false;
         Error = null;
+        Volatile.Write(ref _armed, 0);
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetTypeCurrentSnippetEnabled(bool enabled)
+    {
+        _settings.TypeCurrentSnippetEnabled = enabled;
+        Volatile.Write(ref _typingEnabled, enabled ? 1 : 0);
+        if (enabled || _settings.PasteDetectionEnabled)
+        {
+            Install();
+        }
+        else
+        {
+            TypingError = null;
+            Uninstall();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SetTypeCurrentSnippetShortcut(int shortcut)
+    {
+        _settings.TypeCurrentSnippetShortcut = shortcut;
+        Volatile.Write(ref _typingShortcut, _settings.TypeCurrentSnippetShortcut);
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -119,12 +167,16 @@ internal sealed class PasteMonitor : IDisposable
     }
 
     private void OnQueueChanged(object? sender, EventArgs e) =>
-        Volatile.Write(ref _armed, _queue.Status == QueueStatus.Running ? 1 : 0);
+        UpdateQueueState();
 
     private void Install()
     {
         if (_thread is not null)
         {
+            IsMonitoring = _settings.PasteDetectionEnabled;
+            Error = null;
+            TypingError = null;
+            UpdateQueueState();
             return;
         }
 
@@ -141,9 +193,10 @@ internal sealed class PasteMonitor : IDisposable
         if (_started.Wait(StartTimeout) && _hookInstalled)
         {
             _thread = thread;
-            IsMonitoring = true;
+            IsMonitoring = _settings.PasteDetectionEnabled;
             Error = null;
-            Volatile.Write(ref _armed, _queue.Status == QueueStatus.Running ? 1 : 0);
+            TypingError = null;
+            UpdateQueueState();
         }
         else
         {
@@ -154,12 +207,19 @@ internal sealed class PasteMonitor : IDisposable
             }
 
             IsMonitoring = false;
-            Error = _hookError != 0
-                ? $"Paste detection could not start (Windows error {_hookError}). Use Next to advance, or try again."
-                : "Paste detection could not start. Use Next to advance, or try again.";
-            if (_queue.Status == QueueStatus.Running)
+            Error = _settings.PasteDetectionEnabled
+                ? _hookError != 0
+                    ? $"Paste detection could not start (Windows error {_hookError}). Use Next to advance, or try again."
+                    : "Paste detection could not start. Use Next to advance, or try again."
+                : null;
+            TypingError = _settings.TypeCurrentSnippetEnabled
+                ? _hookError != 0
+                    ? $"The typing shortcut could not start (Windows error {_hookError})."
+                    : "The typing shortcut could not start."
+                : null;
+            if (_settings.PasteDetectionEnabled && _queue.Status == QueueStatus.Running)
             {
-                _queue.Pause(Error);
+                _queue.Pause(Error ?? "Paste detection could not start.");
             }
         }
 
@@ -231,7 +291,10 @@ internal sealed class PasteMonitor : IDisposable
             try
             {
                 // KBDLLHOOKSTRUCT starts with the virtual-key code.
-                Examine((int)wParam, Marshal.ReadInt32(lParam));
+                if (Examine((int)wParam, Marshal.ReadInt32(lParam)))
+                {
+                    return 1;
+                }
             }
             catch (Exception ex)
             {
@@ -242,23 +305,59 @@ internal sealed class PasteMonitor : IDisposable
         return CallNextHookEx(0, code, wParam, lParam);
     }
 
-    private void Examine(int message, int virtualKey)
+    private bool Examine(int message, int virtualKey)
     {
+        var isDown = message is WM_KEYDOWN or WM_SYSKEYDOWN;
+        var isUp = message is WM_KEYUP or WM_SYSKEYUP;
+        if (_consumedTypingKey == virtualKey)
+        {
+            if (isUp)
+            {
+                _consumedTypingKey = 0;
+            }
+
+            return isDown || isUp;
+        }
+
+        if (Volatile.Read(ref _typingEnabled) != 0
+            && Volatile.Read(ref _runningSnippet) is { } snippet
+            && virtualKey == (Volatile.Read(ref _typingShortcut) == 1 ? VK_F11 : VK_F12)
+            && isDown
+            && IsKeyDown(VK_CONTROL) && IsKeyDown(VK_SHIFT)
+            && !IsKeyDown(VK_MENU) && !IsKeyDown(VK_LWIN) && !IsKeyDown(VK_RWIN))
+        {
+            // Both the focused control and the current snippet can change before dispatch.
+            var target = _foreground.Capture();
+            _consumedTypingKey = virtualKey;
+            if (_dispatcher.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(snippet, _queue.Current))
+                {
+                    _typeCurrentSnippet(target);
+                }
+            }))
+            {
+                return true;
+            }
+
+            _consumedTypingKey = 0;
+        }
+
         if (Volatile.Read(ref _armed) == 0)
         {
             _vDown = false;
             _insertDown = false;
             _gestureKey = 0;
-            return;
+            return false;
         }
 
         if (!PasteGesture.IsTriggerKey(virtualKey))
         {
-            return;
+            return false;
         }
 
         ref var down = ref (virtualKey == PasteGesture.VirtualKeyV ? ref _vDown : ref _insertDown);
-        if (message is WM_KEYDOWN or WM_SYSKEYDOWN)
+        if (isDown)
         {
             // The hook reports no repeat flag: a key-down for a key that is already down is one.
             var isRepeat = down;
@@ -272,14 +371,15 @@ internal sealed class PasteMonitor : IDisposable
                 includeTerminalShortcuts: Volatile.Read(ref _terminalShortcuts) != 0);
             if (!isPaste)
             {
-                return;
+                return false;
             }
 
             _gestureKey = virtualKey;
             var isOwnApp = IsOwnAppInForeground();
             _dispatcher.TryEnqueue(() => _queue.KeyDown(isPasteGesture: true, isRepeat, isOwnApp));
+            return false;
         }
-        else if (message is WM_KEYUP or WM_SYSKEYUP)
+        else if (isUp)
         {
             down = false;
             if (_gestureKey == virtualKey)
@@ -288,6 +388,15 @@ internal sealed class PasteMonitor : IDisposable
                 _dispatcher.TryEnqueue(() => _queue.KeyUp());
             }
         }
+
+        return false;
+    }
+
+    private void UpdateQueueState()
+    {
+        var running = _queue.Status == QueueStatus.Running;
+        Volatile.Write(ref _runningSnippet, running ? _queue.Current : null);
+        Volatile.Write(ref _armed, _settings.PasteDetectionEnabled && running ? 1 : 0);
     }
 
     private static bool IsKeyDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;

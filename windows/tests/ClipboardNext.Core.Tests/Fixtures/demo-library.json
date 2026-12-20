@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "activeDemoId": "11111111-2222-4333-8444-555555555555",
+  "demos": [
+    {
+      "id": "11111111-2222-4333-8444-555555555555",
+      "name": "Fixture 🧪 Demo",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "snippets": [
+        {
+          "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          "title": "Unicode title",
+          "text": "echo one\n\necho one"
+        },
+        {
+          "id": "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+          "title": "",
+          "text": "second line\nthird line"
+        }
+      ]
+    }
+  ]
+}

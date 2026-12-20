@@ -102,6 +102,36 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Divider()
+                    section("Type Current Snippet", icon: "keyboard") {
+                        Text("Experimental and off by default. Requires Accessibility and permission to post keyboard events; normal paste does not.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Button(model.typing.enabled ? "Disable Typing" : "Enable Typing") {
+                                if model.typing.enabled { model.typing.disable() }
+                                else { model.typing.enable() }
+                            }
+                            Picker("Shortcut", selection: Binding(
+                                get: { model.typing.shortcut },
+                                set: { model.typing.setShortcut($0) })) {
+                                    Text("Control-Shift-F12").tag(0)
+                                    Text("Control-Shift-F11").tag(1)
+                                }
+                        }
+                        HStack {
+                            Slider(value: Binding(
+                                get: { Double(model.typing.speed) },
+                                set: { model.typing.setSpeed(Int($0)) }),
+                                in: 1...120, step: 1)
+                                .accessibilityLabel("Typing speed")
+                            Text("\(model.typing.speed) characters/s").monospacedDigit().fixedSize()
+                        }
+                        Text("Start the queue, focus a text field in another app, then use the shortcut. Only single-line snippets are supported; Return is never sent.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let error = model.typing.error {
+                            Text(error).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                        }
+                    }
+                    Divider()
                     section("Startup", icon: "power") {
                         Toggle("Start with Mac", isOn: Binding(
                             get: { loginStatus == .enabled || loginStatus == .requiresApproval },

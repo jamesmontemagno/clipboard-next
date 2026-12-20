@@ -20,6 +20,8 @@ public sealed partial class TrayPopupView : UserControl
     private readonly Action _exit;
     private readonly Action _dismiss;
     private NoticeAction _noticeAction;
+    private bool _syncingDemoPicker;
+    private IReadOnlyList<(Guid Id, string Name, int Count)> _demoPickerState = [];
 
     internal TrayPopupView(AppModel model, Action openEditor, Action openSettings, Action exit, Action dismiss)
     {
@@ -34,6 +36,7 @@ public sealed partial class TrayPopupView : UserControl
         model.Queue.Changed += OnStateChanged;
         model.Monitor.Changed += OnStateChanged;
         model.Badge.Changed += OnStateChanged;
+        model.Changed += OnStateChanged;
         Refresh();
     }
 
@@ -56,17 +59,26 @@ public sealed partial class TrayPopupView : UserControl
     private void Refresh()
     {
         var queue = _model.Queue;
-        StatusText.Text = queue.Status.DisplayName();
-        ProgressText.Text = queue.Progress;
+        StatusText.Text = _model.IsTypingStatusVisible ? _model.Typer.Message ?? "Typing" : queue.Status.DisplayName();
+        ProgressText.Text = $"{_model.Library.ActiveDemo?.Name ?? "Unavailable"} · {queue.Progress}";
+        RefreshDemoPicker();
         CurrentText.Text = queue.Current?.Text ?? "—";
         NextText.Text = queue.Next?.Text ?? "—";
 
         var badgeVisible = _model.Badge.IsVisible;
         BadgeToggle.IsChecked = badgeVisible;
         ResetBadgeButton.Visibility = badgeVisible ? Visibility.Visible : Visibility.Collapsed;
+        DemoPicker.IsEnabled = queue.Status != QueueStatus.Running && !_model.IsImportOpen
+            && queue.StorageError is null && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        DemoSwitchNotice.Text = _model.IsImportOpen
+            ? "Finish or cancel the import before switching demos."
+            : "Pause to switch demos.";
+        DemoSwitchNotice.Visibility = queue.Status == QueueStatus.Running || _model.IsImportOpen
+            ? Visibility.Visible : Visibility.Collapsed;
+        Controls.IsEnabled = !_model.IsImportOpen && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
 
         var monitor = _model.Monitor;
-        if (queue.StorageError is not null)
+        if (queue.StorageError is not null || _model.Library.StorageError is not null)
         {
             ShowNotice(NoticeKind.Warning, "The queue could not be saved or loaded. Open the editor to fix it.", NoticeAction.OpenEditor, "Open");
         }
@@ -85,6 +97,53 @@ public sealed partial class TrayPopupView : UserControl
         else
         {
             ShowNotice(NoticeKind.Ok, "Paste detection is on. Each paste copies the next snippet.", NoticeAction.None, null);
+        }
+    }
+
+    private void RefreshDemoPicker()
+    {
+        var demos = _model.Library.SortedDemos;
+        var state = demos.Select(demo => (demo.Id, demo.Name, demo.Snippets.Count)).ToList();
+        _syncingDemoPicker = true;
+        try
+        {
+            if (!_demoPickerState.SequenceEqual(state))
+            {
+                DemoPicker.Items.Clear();
+                foreach (var demo in demos)
+                {
+                    DemoPicker.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{demo.Name} · {demo.Snippets.Count} snippets",
+                        Tag = demo.Id,
+                    });
+                }
+
+                _demoPickerState = state;
+            }
+
+            DemoPicker.SelectedItem = DemoPicker.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => item.Tag is Guid id && id == _model.Library.ActiveDemoId);
+            ToolTipService.SetToolTip(DemoPicker, _model.Queue.Status == QueueStatus.Running
+                ? "Pause to switch demos." : "Select the active demo.");
+        }
+        finally
+        {
+            _syncingDemoPicker = false;
+        }
+    }
+
+    private void OnDemoSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDemoPicker || DemoPicker.SelectedItem is not ComboBoxItem { Tag: Guid id })
+        {
+            return;
+        }
+
+        if (!_model.SwitchDemo(id))
+        {
+            ShowNotice(NoticeKind.Info, "Pause the queue and finish saving before switching demos.", NoticeAction.None, null);
+            RefreshDemoPicker();
         }
     }
 

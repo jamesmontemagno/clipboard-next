@@ -63,7 +63,8 @@ final class DemoQueue {
     @ObservationIgnored private var pending: (() -> Void)?
     @ObservationIgnored private let schedule: @MainActor (Int, @escaping @MainActor () -> Void) -> (() -> Void)
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private let saveSnippets: (([Snippet]) -> Bool)?
+    @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored private var pasteKeyDown = false
 
     var current: Snippet? {
@@ -83,20 +84,25 @@ final class DemoQueue {
 
     init(
         clipboard: ClipboardAccess, storageURL: URL, defaults: UserDefaults = .standard,
+        saveSnippets: (([Snippet]) -> Bool)? = nil,
+        loadFromStorage: Bool = true,
         schedule: @escaping @MainActor (Int, @escaping @MainActor () -> Void) -> (() -> Void) = DemoQueue.schedulePaste
     ) {
         self.clipboard = clipboard
         self.storageURL = storageURL
         self.defaults = defaults
+        self.saveSnippets = saveSnippets
         self.schedule = schedule
         let saved = defaults.object(forKey: Self.delayKey) as? Int
         advanceDelayMilliseconds = Self.clampDelay(saved ?? Self.defaultDelay)
-        do {
-            if FileManager.default.fileExists(atPath: storageURL.path) {
-                snippets = try JSONDecoder().decode([Snippet].self, from: Data(contentsOf: storageURL))
+        if loadFromStorage {
+            do {
+                if FileManager.default.fileExists(atPath: storageURL.path) {
+                    snippets = try JSONDecoder().decode([Snippet].self, from: Data(contentsOf: storageURL))
+                }
+            } catch {
+                storageError = "Could not load your saved queue: \(error.localizedDescription). The saved file has not been replaced."
             }
-        } catch {
-            storageError = "Could not load your saved queue: \(error.localizedDescription). The saved file has not been replaced."
         }
     }
 
@@ -111,10 +117,16 @@ final class DemoQueue {
         index = currentID.flatMap { id in items.firstIndex { $0.id == id } }
         status = .idle
         ownsClipboard = false
-        save()
+        if saveSnippets?(snippets) == false {
+            storageError = "Could not save the demo library. Your edits remain in memory."
+        } else {
+            if saveSnippets != nil { storageError = nil }
+            save()
+        }
     }
 
     func save() {
+        guard saveSnippets == nil else { return }
         // A failed load must not silently overwrite the original file.
         guard storageError == nil else { return }
         do {
@@ -127,8 +139,29 @@ final class DemoQueue {
     }
 
     func retrySave() {
+        if let saveSnippets {
+            storageError = saveSnippets(snippets) ? nil : "Could not save the demo library. Your edits remain in memory."
+            return
+        }
         storageError = nil
         save()
+    }
+
+    func loadDocument(_ items: [Snippet]) {
+        cancelPending()
+        snippets = items
+        index = nil
+        status = .idle
+        ownsClipboard = false
+        ownedChangeCount = nil
+        message = nil
+        detectedPastes = 0
+        lastDetectedPaste = nil
+        save()
+    }
+
+    func reportStorageError(_ error: String?) {
+        storageError = error
     }
 
     func start(at selectedID: UUID? = nil) {

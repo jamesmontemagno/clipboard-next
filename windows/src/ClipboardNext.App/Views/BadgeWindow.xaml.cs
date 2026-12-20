@@ -42,6 +42,7 @@ public sealed partial class BadgeWindow : Window
         _dragger.Moved += OnMoved;
         _model.Queue.Changed += OnStateChanged;
         _model.Flash.Changed += OnStateChanged;
+        _model.Changed += OnStateChanged;
         RootGrid.Loaded += OnLoaded;
         Closed += OnClosed;
         Refresh();
@@ -93,17 +94,20 @@ public sealed partial class BadgeWindow : Window
     private void Refresh()
     {
         var queue = _model.Queue;
+        var typing = _model.Typer.IsTyping;
+        var typingStatus = _model.IsTypingStatusVisible;
         var detected = _model.Flash.IsActive;
         var running = queue.Status == QueueStatus.Running;
         var title = QueuePresentation.BadgeTitle(queue);
         var hasTitle = title.Length > 0;
 
-        TitleText.Text = title;
-        TitleText.Visibility = hasTitle ? Visibility.Visible : Visibility.Collapsed;
-        TitleSeparator.Visibility = hasTitle ? Visibility.Visible : Visibility.Collapsed;
-        TitleColumn.Width = hasTitle ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
-        BadgeContent.HorizontalAlignment = hasTitle ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-        PositionText.Text = QueuePresentation.BadgeText(queue);
+        TitleText.Text = typingStatus ? "Typing" : title;
+        TitleText.Visibility = hasTitle || typingStatus ? Visibility.Visible : Visibility.Collapsed;
+        TitleSeparator.Visibility = hasTitle || typingStatus ? Visibility.Visible : Visibility.Collapsed;
+        TitleColumn.Width = hasTitle || typingStatus ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        BadgeContent.HorizontalAlignment = hasTitle || typingStatus ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
+        PositionText.Text = typingStatus ? _model.Typer.Message ?? "" : QueuePresentation.BadgeText(queue);
+        CancelTypingButton.Visibility = typing ? Visibility.Visible : Visibility.Collapsed;
         ClipboardIcon.Visibility = detected ? Visibility.Collapsed : Visibility.Visible;
         DetectedIcon.Visibility = detected ? Visibility.Visible : Visibility.Collapsed;
         RestingFrame.Visibility = detected ? Visibility.Collapsed : Visibility.Visible;
@@ -111,12 +115,16 @@ public sealed partial class BadgeWindow : Window
         IdleDot.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         RunningDot.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
 
-        var state = detected ? "Paste detected" : queue.Status.DisplayName();
-        var description = hasTitle ? $"{title}, {queue.Progress}, {state}" : $"{queue.Progress}, {state}";
+        var state = typingStatus ? _model.Typer.Message ?? "Typing"
+            : detected ? "Paste detected" : queue.Status.DisplayName();
+        var demoName = _model.Library.ActiveDemo?.Name ?? "Unavailable demo";
+        var description = hasTitle
+            ? $"{demoName}, {title}, {queue.Progress}, {state}"
+            : $"{demoName}, {queue.Progress}, {state}";
         ToolTipService.SetToolTip(RootGrid, $"{description}. Drag to move. Hide it from the tray menu or Settings.");
         AutomationProperties.SetName(RootGrid, description);
 
-        var widthDip = hasTitle ? BadgePlacement.TitledWidthDip : BadgePlacement.WidthDip;
+        var widthDip = hasTitle || typingStatus ? BadgePlacement.TitledWidthDip : BadgePlacement.WidthDip;
         if (_widthDip != widthDip)
         {
             _widthDip = widthDip;
@@ -182,6 +190,7 @@ public sealed partial class BadgeWindow : Window
         _dragger.Moved -= OnMoved;
         _model.Queue.Changed -= OnStateChanged;
         _model.Flash.Changed -= OnStateChanged;
+        _model.Changed -= OnStateChanged;
         RootGrid.Loaded -= OnLoaded;
         if (_xamlRoot is not null)
         {
@@ -199,4 +208,9 @@ public sealed partial class BadgeWindow : Window
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e) => _dragger.OnPointerReleased(sender, e);
 
     private void OnPointerCaptureEnded(object sender, PointerRoutedEventArgs e) => _dragger.OnPointerCaptureEnded(sender, e);
+
+    private void OnCancelTypingClick(object sender, RoutedEventArgs e)
+    {
+        _model.Typer.Cancel();
+    }
 }

@@ -8,13 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **macOS:** A separate sandboxed Mac App Store build configuration and Xcode Cloud archive scheme.
+- **macOS and Windows:** Local named demo libraries with independent editing, duplication, switching, and single-demo JSON import/export. Existing `queue.json` data migrates once to **My Demo**; switching returns to Ready without changing the clipboard.
+- **macOS and Windows (unreleased):** An opt-in **Type current snippet** action is under evaluation with configurable shortcut and speed, foreground/focus checks, progress, and cancellation. The current releases do not include it. Windows checks the window and control captured at shortcut time before typing each character. On macOS it requires Accessibility and event-posting permissions and is disabled in sandboxed builds.
+- **macOS:** A separate sandboxed Mac App Store build configuration and Xcode Cloud archive scheme, with read/write access to user-selected files for demo import and export.
 - **macOS and Windows:** A remembered **Theme** setting with **System**, **Light**, and **Dark** choices. Changes apply immediately across the editor, settings, menu/tray popup, and floating badge; **System** follows the operating system's appearance.
 - **Windows:** Open the Settings flyout directly from the tray popup with the gear beside the badge control.
 - **Windows:** Store publishing now creates a GitHub release with release notes and a Store link after package verification, before the Internal Testing and production approvals. Downloads remain Microsoft Store-only.
 
 ### Fixed
 
+- **Windows:** The editor keeps playback controls available while running and clears pending name and delete prompts when you switch demos.
+- **Windows:** Null demo or snippet entries now show a recovery or import error instead of interrupting startup, import, or backup restoration.
 - **macOS:** Set the app category to **Developer Tools** so Xcode no longer warns that the target has no category.
 - **macOS and Windows:** Website-only changes no longer trigger the macOS app build; automatic app checks are scoped to their platform's files and build workflow.
 - **macOS and Windows:** Website links include a branded social preview image, complete Open Graph/Twitter metadata, and improved search metadata for the app, privacy policy, and launch trailer.

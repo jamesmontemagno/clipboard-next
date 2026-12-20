@@ -14,12 +14,13 @@ namespace ClipboardNext.App;
 /// </summary>
 public sealed partial class ImportView : UserControl
 {
-    private DemoQueue? _queue;
+    private AppModel? _model;
     private AppSettings? _settings;
     private nint _ownerWindow;
     private Action? _close;
     private IReadOnlyList<ImportCandidate> _candidates = [];
     private bool _ready;
+    private Guid? _destinationDemoId;
 
     public ImportView()
     {
@@ -29,18 +30,17 @@ public sealed partial class ImportView : UserControl
     }
 
     /// <summary>Connects the page to the queue it imports into.</summary>
-    /// <param name="queue">The queue that receives the chosen snippets.</param>
-    /// <param name="settings">The preferences that remember the selected format.</param>
+    /// <param name="model">The shared app model that owns the active demo.</param>
     /// <param name="ownerWindow">The handle of the window hosting the page, for the file picker.</param>
     /// <param name="close">Returns to the queue page.</param>
-    internal void Attach(DemoQueue queue, AppSettings settings, nint ownerWindow, Action close)
+    internal void Attach(AppModel model, nint ownerWindow, Action close)
     {
-        _queue = queue;
-        _settings = settings;
+        _model = model;
+        _settings = model.Settings;
         _ownerWindow = ownerWindow;
         _close = close;
         _ready = false;
-        ImportFormatSelector.SelectedItem = settings.ImportFormat == ImportFormat.PlainText
+        ImportFormatSelector.SelectedItem = model.Settings.ImportFormat == ImportFormat.PlainText
             ? PlainTextFormatItem : MarkdownFormatItem;
         _ready = true;
         UpdateFormat();
@@ -49,6 +49,12 @@ public sealed partial class ImportView : UserControl
     /// <summary>Starts a fresh import with the remembered format, no source text, and no preview.</summary>
     internal void Begin()
     {
+        _destinationDemoId = _model?.Library.ActiveDemoId;
+        var destination = _model?.Library.ActiveDemo;
+        ImportDestinationText.Text = $"Import snippets to {destination?.Name ?? "Unavailable"}";
+        ReplacePrompt.Text = $"Replace all snippets in {destination?.Name ?? "Unavailable"}?";
+        ConfirmReplaceButton.Content = $"Replace snippets in {destination?.Name ?? "Unavailable"}";
+        _model?.SetImportOpen(true);
         MarkdownBox.Text = string.Empty;
         WholeBlocksCheck.IsChecked = false;
         ClearPreview();
@@ -205,7 +211,7 @@ public sealed partial class ImportView : UserControl
 
     private void OnReplaceClick(object sender, RoutedEventArgs e)
     {
-        if (_queue is { Snippets.Count: 0 })
+        if (_model?.Queue.Snippets.Count == 0)
         {
             Commit(replace: true);
         }
@@ -227,13 +233,14 @@ public sealed partial class ImportView : UserControl
 
     private void Commit(bool replace)
     {
-        if (_queue is not { } queue)
+        if (_model is not { } model || model.Queue.Status == QueueStatus.Running
+            || model.Library.ActiveDemoId != _destinationDemoId)
         {
             return;
         }
 
         var chosen = _candidates.Where(candidate => candidate.Selected).Select(candidate => candidate.Snippet);
-        queue.Update(replace ? chosen.ToList() : queue.Snippets.Concat(chosen).ToList());
+        model.Queue.Update(replace ? chosen.ToList() : model.Queue.Snippets.Concat(chosen).ToList());
         _close?.Invoke();
     }
 }

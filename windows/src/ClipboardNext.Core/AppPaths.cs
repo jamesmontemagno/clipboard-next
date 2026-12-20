@@ -20,6 +20,8 @@ public static class AppPaths
 
     public static string QueuePath => Path.Combine(DataDirectory, "queue.json");
 
+    public static string LibraryPath => Path.Combine(DataDirectory, "library.json");
+
     public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
 
     public static string LogsDirectory => Path.Combine(DataDirectory, "Logs");

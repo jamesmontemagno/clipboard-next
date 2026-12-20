@@ -40,6 +40,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center" Spacing="2">
                     <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Demo queue" />
@@ -49,9 +51,59 @@
                         AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource SecondaryBodyTextStyle}" />
                 </StackPanel>
+                <ComboBox
+                    x:Name="DemoPicker"
+                    Grid.Column="1"
+                    Width="190"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="DemoPicker"
+                    AutomationProperties.Name="Active demo"
+                    SelectionChanged="OnDemoSelectionChanged" />
+                <Button
+                    x:Name="ManageDemosButton"
+                    Grid.Column="2"
+                    VerticalAlignment="Center"
+                    Content="Demos"
+                    AutomationProperties.Name="Manage demos"
+                    ToolTipService.ToolTip="Create, rename, duplicate, import, export, or delete demos">
+                    <Button.Flyout>
+                        <Flyout Placement="Bottom">
+                            <StackPanel Width="280" Spacing="8">
+                                <StackPanel x:Name="DemoActionsPanel" Spacing="6">
+                                    <Button Click="OnNewDemoClick" Content="New demo…" />
+                                    <Button Click="OnRenameDemoClick" Content="Rename…" />
+                                    <Button Click="OnDuplicateDemoClick" Content="Duplicate…" />
+                                    <Button Click="OnDeleteDemoClick" Content="Delete demo…" />
+                                    <Button Click="OnImportDemoClick" Content="Import demo…" />
+                                    <Button Click="OnExportDemoClick" Content="Export active demo…" />
+                                </StackPanel>
+                                <StackPanel x:Name="DemoNamePanel" Spacing="8" Visibility="Collapsed">
+                                    <TextBox
+                                        x:Name="DemoNameBox"
+                                        Header="Demo name"
+                                        AutomationProperties.Name="Demo name" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Click="OnSaveDemoNameClick" Content="Save" />
+                                        <Button Click="OnCancelDemoActionClick" Content="Cancel" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel x:Name="DeleteDemoPanel" Spacing="8" Visibility="Collapsed">
+                                    <TextBlock
+                                        x:Name="DeleteDemoPrompt"
+                                        TextWrapping="Wrap" />
+                                    <Button
+                                        Click="OnConfirmDeleteDemoClick"
+                                        Content="Permanently delete demo"
+                                        Style="{StaticResource AccentButtonStyle}" />
+                                    <Button Click="OnCancelDemoActionClick" Content="Cancel" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Button
                     x:Name="StartHereButton"
-                    Grid.Column="1"
+                    Grid.Column="3"
                     VerticalAlignment="Center"
                     AutomationProperties.AutomationId="StartHereButton"
                     Click="OnStartHereClick"
@@ -59,7 +111,7 @@
                     ToolTipService.ToolTip="Start the queue from the selected snippet" />
                 <local:QueueControls
                     x:Name="Controls"
-                    Grid.Column="2"
+                    Grid.Column="4"
                     Width="330"
                     VerticalAlignment="Center" />
             </Grid>
@@ -314,6 +366,38 @@
                                             Toggled="OnTerminalShortcutsToggled" />
                                     </toolkit:SettingsCard>
                                     <toolkit:SettingsCard
+                                        AutomationProperties.AutomationId="TypeCurrentSnippetCard"
+                                        Description="Explicitly type the current single-line snippet into another app. Off by default; stops if focus changes and never presses Enter."
+                                        Header="Type current snippet">
+                                        <StackPanel Width="250" Spacing="6">
+                                            <ToggleSwitch
+                                                x:Name="TypeCurrentSnippetSwitch"
+                                                AutomationProperties.Name="Type current snippet"
+                                                Toggled="OnTypeCurrentSnippetToggled" />
+                                            <ComboBox
+                                                x:Name="TypeCurrentSnippetShortcutComboBox"
+                                                AutomationProperties.Name="Typing shortcut"
+                                                SelectionChanged="OnTypeCurrentSnippetShortcutChanged">
+                                                <ComboBoxItem Content="Ctrl+Shift+F12" />
+                                                <ComboBoxItem Content="Ctrl+Shift+F11" />
+                                            </ComboBox>
+                                            <Slider
+                                                x:Name="TypeSpeedSlider"
+                                                AutomationProperties.Name="Typing speed"
+                                                Maximum="120"
+                                                Minimum="1"
+                                                StepFrequency="1"
+                                                ValueChanged="OnTypeSpeedChanged" />
+                                            <TextBlock
+                                                x:Name="TypeSpeedText"
+                                                Style="{StaticResource SecondaryCaptionTextStyle}" />
+                                            <TextBlock
+                                                x:Name="TypingStatusText"
+                                                Style="{StaticResource SecondaryCaptionTextStyle}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </toolkit:SettingsCard>
+                                    <toolkit:SettingsCard
                                         AutomationProperties.AutomationId="NextAfterCard"
                                         Description="Wait after a paste before the next snippet is copied. Raise it if a slow app pastes the wrong snippet."
                                         Header="Next after">
@@ -419,28 +503,37 @@
 
                 <InfoBar
                     x:Name="StorageBar"
-                    Title="Queue file"
+                    Title="Demo library"
                     AutomationProperties.AutomationId="StorageErrorBar"
                     IsClosable="False"
                     Severity="Error">
-                    <InfoBar.ActionButton>
-                        <Button AutomationProperties.AutomationId="SaveCurrentQueueButton" Content="Save current queue…">
-                            <Button.Flyout>
-                                <Flyout x:Name="ReplaceSavedFlyout" Placement="Top">
-                                    <StackPanel MaxWidth="300" Spacing="12">
-                                        <TextBlock
-                                            Style="{StaticResource BodyStrongTextBlockStyle}"
-                                            Text="Save the current queue, replacing any existing saved file?"
-                                            TextWrapping="Wrap" />
-                                        <Button
-                                            AutomationProperties.AutomationId="ConfirmReplaceSavedQueueButton"
-                                            Click="OnReplaceSavedQueueConfirmed"
-                                            Content="Replace saved queue" />
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </InfoBar.ActionButton>
+                    <InfoBar.Content>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                x:Name="StorageRetryButton"
+                                AutomationProperties.AutomationId="DemoLibraryRetryButton"
+                                Click="OnStorageRetryClick" />
+                            <Button
+                                x:Name="RestoreBackupButton"
+                                AutomationProperties.AutomationId="RestoreLibraryBackupButton"
+                                Content="Restore backup…">
+                                <Button.Flyout>
+                                    <Flyout Placement="Top">
+                                        <StackPanel MaxWidth="300" Spacing="12">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="Restore the last valid demo library backup? The unreadable file will be preserved."
+                                                TextWrapping="Wrap" />
+                                            <Button
+                                                Click="OnConfirmRestoreBackupClick"
+                                                Content="Restore backup"
+                                                Style="{StaticResource AccentButtonStyle}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </InfoBar.Content>
                 </InfoBar>
             </StackPanel>
         </Grid>

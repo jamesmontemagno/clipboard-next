@@ -208,6 +208,27 @@ public sealed class QueueTests : IDisposable
     }
 
     [Fact]
+    public void SwitchingDocumentsInvalidatesOldPasteAndDoesNotRestoreOldClipboardText()
+    {
+        Queue.Start();
+        _fixture.Paste();
+        var oldClipboardText = Clipboard.Text;
+        var oldClipboardCount = Clipboard.ChangeCount;
+
+        Queue.Pause();
+        Queue.LoadDocument([new Snippet("demo B first"), new Snippet("demo B second")]);
+        Queue.Start();
+        Scheduler.Fire();
+
+        Assert.Equal(0, Queue.Index);
+        Assert.Equal("demo B first", Queue.Current?.Text);
+        Assert.Equal(QueueStatus.Running, Queue.Status);
+        Assert.Equal("demo B first", Clipboard.Text);
+        Assert.Equal(oldClipboardCount + 1, Clipboard.ChangeCount);
+        Assert.Equal("maui devflow list", oldClipboardText);
+    }
+
+    [Fact]
     public void MalformedSavedQueueIsNotOverwritten()
     {
         var invalid = Encoding.UTF8.GetBytes("not JSON");

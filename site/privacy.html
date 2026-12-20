@@ -42,12 +42,12 @@
   <main id="main">
     <section class="section privacy policy">
       <h1>Privacy</h1>
-      <p class="fine">Last updated November 13, 2026. Applies to Clipboard Next for macOS and Clipboard Next for Windows.</p>
+      <p class="fine">Last updated December 20, 2026. Applies to Clipboard Next for macOS and Clipboard Next for Windows.</p>
       <p>Clipboard Next does not collect, transmit, sell, or share any personal data. There are no accounts, no analytics, no telemetry, no ads, and no cloud sync. The app makes no network connections.</p>
 
       <h2>What stays on your device</h2>
-      <p>Your queue (the text and optional titles of your snippets) and a few preferences, such as the paste delay and the floating badge's position, are saved in plain files on your device:</p>
-      <p>macOS: <code>~/Library/Application Support/ClipboardNext</code><br>
+      <p>Your named demo library (the demo names, snippet text, and optional titles), its last-valid backup, and a few preferences, such as the paste delay and the floating badge's position, are saved in plain files on your device. Existing <code>queue.json</code> data is retained as a migration backup:</p>
+      <p>macOS: <code>~/Library/Application Support/ClipboardNext</code> (<code>library.json</code>)<br>
         Windows: the app's own storage, shown to the app as <code>%LOCALAPPDATA%\ClipboardNext</code>, which Windows removes when you uninstall.</p>
       <p>These files are not encrypted, so avoid putting passwords or other secrets in a queue. On Windows the app also keeps a small local log of unexpected errors. It records technical details of the error only, never your snippets or anything you type.</p>
 
@@ -55,8 +55,9 @@
       <p>Clipboard Next places the snippets you queued on your clipboard, one at a time. To pause when another app copies something, it watches a counter the system keeps for clipboard changes. On Windows, when that counter changes, the app compares the clipboard's text with the current snippet to tell a real change from the same text being republished. That comparison happens in memory; the clipboard's contents are never saved or sent anywhere.</p>
 
       <h2>Your keyboard</h2>
-      <p>Advancing automatically when you paste is optional, and stays off until you turn it on. When it is on, the app listens for the paste shortcut and nothing else. It never records, stores, transmits, changes, or blocks a keystroke.</p>
-      <p>On macOS this uses a listen-only event tap, which requires the Input Monitoring permission you grant in System Settings, and it reacts only to Command-V. On Windows it uses a listen-only keyboard hook that looks at keys only while a queue is running, and then only at the V and Insert keys, to recognize Ctrl+V and, if you turn them on, Ctrl+Shift+V and Shift+Insert. You can turn it off at any time and advance with the Next button instead.</p>
+      <p>Advancing automatically when you paste is optional, and stays off until you turn it on. Paste detection remains listen-only and never records, stores, transmits, changes, or blocks a keystroke.</p>
+      <p>On macOS paste detection uses a listen-only event tap, which requires the Input Monitoring permission you grant in System Settings, and reacts only to Command-V. On Windows it uses a listen-only keyboard hook that looks at keys only while a queue is running, and then only at the V and Insert keys, to recognize Ctrl+V and, if enabled, Ctrl+Shift+V and Shift+Insert. You can turn it off at any time and advance with the Next button instead.</p>
+      <p>An unreleased, opt-in <strong>Type current snippet</strong> action is being evaluated in the source; it is not in the current releases. When explicitly enabled, it registers a global shortcut and types the current single-line snippet into another app after that shortcut is pressed. The snippet text is not logged or uploaded. The action checks the foreground app, window, and focused control before each character and stops when a focus change is observed; it offers progress and cancellation. Checks and delivery cannot be atomic. Windows may block input to elevated apps. On macOS the action requires Accessibility and event-posting permissions and is disabled in sandboxed builds; normal clipboard use does not require those permissions.</p>
 
       <h2>Stores and downloads</h2>
       <p>The app itself sends us nothing. The services you get it from have their own privacy policies: GitHub and Homebrew for macOS, and the Microsoft Store for Windows. The Microsoft Store may show us aggregated, non-identifying figures such as install counts and crash rates.</p>

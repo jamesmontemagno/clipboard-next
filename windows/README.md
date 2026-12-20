@@ -8,9 +8,11 @@ It is distributed **only through the Microsoft Store**, as a packaged (MSIX) app
 
 ## Using it
 
-- **Tray icon.** Click it (either button) for the quick popup: status, the current and next snippet, **Back / Start · Pause · Resume / Next**, the floating badge toggle, **Settings**, **Open editor**, and **Exit**. The gear to the left of **Badge** opens Settings directly. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
+- **Tray icon.** Click it (either button) for the quick popup: active demo, status, the current and next snippet, **Back / Start · Pause · Resume / Next**, the floating badge toggle, **Settings**, **Manage demos…**, and **Exit**. The gear to the left of **Badge** opens Settings directly; **Manage demos…** opens the editor. A green dot on the icon marks a running queue, the tooltip shows progress such as `3 of 12`, and the icon flashes a checkmark when a paste is detected.
+- **Named demos.** The active demo and snippet count appear in the tray and editor. Use **Pause** in either place before editing or switching demos. The editor's **Demos** flyout lets you create, rename, duplicate, permanently delete, import, and export one demo as JSON. Switching dismisses pending name and delete prompts, returns the selected demo to Ready, and leaves the clipboard unchanged.
 - **Editor.** Opens on a normal launch and from the tray. Add, edit, delete, and reorder snippets; **Start here** begins from the selected one; **Import** turns Markdown or plain text into snippets. Closing the editor keeps the app running in the tray.
 - **Paste detection** is off until you turn it on (in the editor's notice bar, the tray popup, or **Settings**). Then each **Ctrl+V** copies the next snippet after the **Next after** delay (0.10–3.00 s, default 0.35 s). Turn on **Terminal paste shortcuts** in Settings to also count **Ctrl+Shift+V** and **Shift+Insert**.
+- **Type current snippet (unreleased).** An opt-in Windows action is being evaluated in this source change; it is **not in the current Microsoft Store release**. When enabled in **Settings**, **Ctrl+Shift+F12** or **Ctrl+Shift+F11** explicitly types the current snippet into the focused app. The queue must be running. Choose the shortcut and speed (1–120 characters per second) in Settings. Only single-line text is accepted. The action captures the foreground window and focused control when you press the shortcut, checks both before starting and before each character, and stops on focus change or rejected input. It shows a temporary non-activating progress badge with **Cancel** and never presses Enter. It does not type on import, library switch, or queue edits.
 - **Floating badge.** An optional always-on-top badge showing the current snippet's title and progress, such as `Seed demo data · 3/12`, without taking keyboard focus. Untitled snippets and queues that haven't started keep the compact progress-only badge. Long titles use an ellipsis; hover for the full title. Titles are labels and are never copied. Drag it anywhere on any display; **Reset position** puts it back in the top-right corner, and it returns there by itself if its display is unplugged.
 - **Start with Windows** (Settings) starts the app quietly in the tray at sign-in.
 - **Theme** (Settings) offers **System**, **Light**, and **Dark**. The choice is remembered and applies immediately to the editor, settings flyouts, tray popup, and floating badge. **System** (the default) follows Windows, including appearance changes while the app is running.
@@ -24,7 +26,7 @@ Choose **Import**, then select **Markdown** or **Plain Text** at the top. The fo
 - **Markdown:** code blocks are selected by default, blockquoted prompts are optional, and headings supply optional titles. Each nonblank code line becomes a snippet unless **Keep each code block as one multiline snippet** is enabled.
 - **Plain Text:** each nonblank line becomes a selected snippet with no title. Whitespace, source order, and repeated lines are preserved. Markdown-looking lines are ordinary text; the whole-code-block option is hidden.
 
-Press **Preview**, review and select candidates, then append them or confirm replacing the queue. Changing formats keeps your input but clears the preview and parsing error; preview again before importing.
+Press **Preview**, review and select candidates, then append them or confirm replacing snippets in the named demo. Changing formats keeps your input but clears the preview and parsing error; preview again before importing.
 
 ## How it differs from the macOS app
 
@@ -33,23 +35,28 @@ Press **Preview**, review and select candidates, then append them or confirm rep
 | Home | Menu bar extra | Notification-area icon with a popup |
 | Paste shortcut | Command-V | Ctrl+V, plus optional Ctrl+Shift+V and Shift+Insert |
 | Detection | Listen-only event tap; needs the Input Monitoring permission | Listen-only low-level keyboard hook; no system permission, but off until you turn it on |
+| Type current snippet | Experimental opt-in action in non-sandboxed source builds; requires Accessibility and event-posting permission | Experimental source-only opt-in action; not in the current Store release |
 | Progress while running | Text in the menu bar | Tray tooltip, a dot on the tray icon, and the badge |
 | Confirmations and settings | Dialogs and sheets | Flyouts; import is a page inside the editor |
 | Line endings | LF | LF in the queue file; CR LF on the clipboard, as Windows apps expect |
 | Storage | `~/Library/Application Support/ClipboardNext` | `%LOCALAPPDATA%\ClipboardNext` (redirected into the package's storage; removed on uninstall) |
 | Distribution | Homebrew cask and GitHub Releases | Microsoft Store only |
 
-`queue.json` has the same format on both platforms, so a queue file can be copied from one to the other.
+`library.json` uses the same versioned format on both platforms, so the complete local demo library can be copied between installations. **Import demo…** and **Export active demo…** in the editor's **Demos** menu move a single demo as JSON.
 
 ### Paste detection on Windows
 
-The keyboard hook never blocks, changes, or records a keystroke. It examines keys only while a queue is running, and then only V and Insert, to recognize a paste gesture. It ignores key repeats and pastes inside Clipboard Next.
+Paste detection never blocks, changes, or records a keystroke. It examines keys only while a queue is running, and then only V and Insert, to recognize a paste gesture. If the unreleased typing action is explicitly enabled, the hook additionally watches only the configured Ctrl+Shift+F12 or Ctrl+Shift+F11 shortcut while the queue is running and consumes that shortcut; no other typing is recorded.
 
 - **Elevated windows.** Windows does not deliver keystrokes typed into a window running as administrator to a non-elevated app. Pastes into an elevated terminal are not detected; use **Next**.
 - **Not a paste.** Win+V (clipboard history) and Ctrl+Alt+V (Paste Special) are ignored, as is AltGr+V. Right-click and menu Paste are not detected.
 - **Ctrl+Shift+V** is the paste shortcut in some terminals but means something else in some apps (Markdown preview in VS Code's editor, for example). That is why **Terminal paste shortcuts** is off by default; like the macOS app, only the plain paste shortcut counts until you say otherwise.
 - **A detected gesture is not proof of a successful paste.** Leave a beat between pastes, and test your terminal or editor before presenting.
 - **Clipboard sync tools** (remote desktop, virtual machines, clipboard managers) can republish the same text. The queue only pauses when the clipboard's text actually differs from the current snippet.
+
+### For app-hotkeytyper users
+
+Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. The Windows typing action described above and the macOS action are opt-in and remain unreleased. The macOS action requires Accessibility and event-posting permissions and is disabled in the sandboxed Mac App Store build; normal clipboard and paste workflows do not require those permissions. Review the release notes before relying on any typing replacement.
 
 ## Requirements
 
@@ -107,9 +114,9 @@ For a live check, add three harmless snippets, turn on paste detection, start, a
 
 ## Storage
 
-The queue is saved atomically to `%LOCALAPPDATA%\ClipboardNext\queue.json`, with preferences beside it in `settings.json`. Because the app is packaged, Windows redirects that folder to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\ClipboardNext` and removes it when the app is uninstalled.
+The demo library is saved atomically to `%LOCALAPPDATA%\ClipboardNext\library.json`, with the last valid copy at `library.backup.json` and preferences beside it in `settings.json`. On first launch, the existing `queue.json` is imported once as **My Demo** and retained unchanged; older app versions will see that frozen queue rather than later library edits. Because the app is packaged, Windows redirects that folder to `%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\ClipboardNext` and removes it when the app is uninstalled.
 
-Restoring never arms the queue or changes the clipboard. A queue file that fails to load is never overwritten until you confirm **Save current queue**. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
+Restoring never arms the queue or changes the clipboard. Corrupt library files are preserved, with **Retry load** and **Restore backup…** recovery in the editor; failed saves retain edits in memory and provide **Retry save**. Invalid demos and backups are rejected without replacing your library. Queue text is stored unencrypted; avoid storing credentials or secrets. Unexpected errors are logged to `Logs\crash.log` in the same folder, with exception details only. There are no network services, telemetry, or cloud sync.
 
 ## Design notes
 

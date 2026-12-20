@@ -43,6 +43,8 @@ internal sealed class SnippetRecord
 }
 
 [JsonSerializable(typeof(List<SnippetRecord>))]
+[JsonSerializable(typeof(DemoLibraryDocument))]
+[JsonSerializable(typeof(SavedDemoRecord))]
 [JsonSerializable(typeof(AppSettingsData))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;

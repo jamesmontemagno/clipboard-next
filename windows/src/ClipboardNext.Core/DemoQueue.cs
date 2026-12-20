@@ -21,6 +21,7 @@ public sealed class DemoQueue
 
     private readonly IClipboardAccess _clipboard;
     private readonly string _storagePath;
+    private readonly Func<IReadOnlyList<Snippet>, bool>? _saveSnippets;
     private readonly AppSettings _settings;
     private readonly QueueScheduler _schedule;
     private readonly TimeProvider _time;
@@ -36,18 +37,21 @@ public sealed class DemoQueue
         string storagePath,
         AppSettings settings,
         QueueScheduler schedule,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        Func<IReadOnlyList<Snippet>, bool>? saveSnippets = null,
+        bool loadFromStorage = true)
     {
         _clipboard = clipboard;
         _storagePath = storagePath;
         _settings = settings;
         _schedule = schedule;
         _time = time ?? TimeProvider.System;
+        _saveSnippets = saveSnippets;
         AdvanceDelayMilliseconds = ClampDelay(settings.AdvanceDelayMilliseconds ?? DefaultDelayMilliseconds);
 
         try
         {
-            if (File.Exists(storagePath))
+            if (loadFromStorage && File.Exists(storagePath))
             {
                 _snippets = QueueFile.Read(storagePath);
             }
@@ -108,6 +112,7 @@ public sealed class DemoQueue
         Index = currentId is { } id && _snippets.FindIndex(snippet => snippet.Id == id) is >= 0 and var found ? found : null;
         Status = QueueStatus.Idle;
         OwnsClipboard = false;
+        StorageError = null;
         SaveCore();
         RaiseChanged();
     }
@@ -115,9 +120,34 @@ public sealed class DemoQueue
     /// <summary>Saves the current queue over a saved file that could not be loaded.</summary>
     public void RetrySave()
     {
+        if (_saveSnippets is not null)
+        {
+            StorageError = _saveSnippets(_snippets)
+                ? null
+                : "Could not save the demo library. Your edits remain in memory.";
+            RaiseChanged();
+            return;
+        }
+
         _loadFailed = false;
         StorageError = null;
         SaveCore();
+        RaiseChanged();
+    }
+
+    /// <summary>Loads another saved demo into this runtime without copying text or retaining playback.</summary>
+    public void LoadDocument(IEnumerable<Snippet> items)
+    {
+        CancelPending();
+        _snippets = items.ToList();
+        Index = null;
+        Status = QueueStatus.Idle;
+        OwnsClipboard = false;
+        _ownedChangeCount = null;
+        Message = null;
+        StorageError = null;
+        DetectedPastes = 0;
+        LastDetectedPaste = null;
         RaiseChanged();
     }
 
@@ -368,6 +398,14 @@ public sealed class DemoQueue
 
     private void SaveCore()
     {
+        if (_saveSnippets is not null)
+        {
+            StorageError = _saveSnippets(_snippets)
+                ? null
+                : "Could not save the demo library. Your edits remain in memory.";
+            return;
+        }
+
         // A failed load must not silently overwrite the original file. A failed save is different:
         // it is tried again with the next change, so a passing problem clears by itself.
         if (_loadFailed)

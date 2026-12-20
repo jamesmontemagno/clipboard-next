@@ -13,9 +13,11 @@ final class FloatingBadge {
     }
     @ObservationIgnored private var panel: NSPanel?
     @ObservationIgnored private let queue: DemoQueue
+    @ObservationIgnored private let library: DemoLibraryStore
 
-    init(queue: DemoQueue) {
+    init(queue: DemoQueue, library: DemoLibraryStore) {
         self.queue = queue
+        self.library = library
         isVisible = UserDefaults.standard.bool(forKey: "showFloatingBadge")
         if isVisible { show() }
     }
@@ -44,7 +46,7 @@ final class FloatingBadge {
                 panel.setFrame(Self.resizedFrame(panel.frame, width: width, within: screen.visibleFrame), display: true)
             }
             self.panel = panel
-            panel.contentView = DraggableHostingView(rootView: BadgeView(queue: queue, onWidthChange: { [weak self] width in
+            panel.contentView = DraggableHostingView(rootView: BadgeView(queue: queue, library: library, onWidthChange: { [weak self] width in
                 self?.resize(width: width)
             }))
         }
@@ -117,6 +119,7 @@ private final class DraggableHostingView<Content: View>: NSHostingView<Content> 
 
 private struct BadgeView: View {
     let queue: DemoQueue
+    let library: DemoLibraryStore
     let onWidthChange: (CGFloat) -> Void
     @State private var flash = false
 
@@ -152,16 +155,19 @@ private struct BadgeView: View {
                 .strokeBorder(flash ? Color.green : Color.primary.opacity(0.12), lineWidth: flash ? 2 : 1)
         }
         .contentShape(Capsule())
-        .help("\(presentation.text). \(flash ? "Paste detected" : queue.status.rawValue). Drag anywhere to move; hide using Show Floating Badge.")
+        .help("Demo \(library.activeDemo?.name ?? "Unavailable"), \(presentation.text). \(flash ? "Paste detected" : queue.status.rawValue). Drag anywhere to move; hide using Show Floating Badge.")
         .onChange(of: presentation.width) { _, width in onWidthChange(width) }
         .task(id: queue.detectedPastes) {
-            guard let detected = queue.lastDetectedPaste, Date().timeIntervalSince(detected) < 0.9 else { return }
+            guard let detected = queue.lastDetectedPaste, Date().timeIntervalSince(detected) < 0.9 else {
+                flash = false
+                return
+            }
             flash = true
             do { try await Task.sleep(for: .milliseconds(900)) }
             catch { return }
             flash = false
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(presentation.title.isEmpty ? "" : "\(presentation.title), ")\(queue.progress), \(flash ? "Paste detected" : queue.status.rawValue)")
+        .accessibilityLabel("Demo \(library.activeDemo?.name ?? "Unavailable"), \(presentation.title.isEmpty ? "" : "\(presentation.title), ")\(queue.progress), \(flash ? "Paste detected" : queue.status.rawValue)")
     }
 }

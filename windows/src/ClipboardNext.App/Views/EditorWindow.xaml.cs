@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using WinRT.Interop;
+using System.Text;
 
 namespace ClipboardNext.App;
 
@@ -26,6 +27,17 @@ public sealed partial class EditorWindow : Window
     private bool _syncingRows;
     private bool _ready;
     private bool _closed;
+    private bool _syncingDemoPicker;
+    private IReadOnlyList<(Guid Id, string Name, int Count)> _demoPickerState = [];
+    private DemoNameAction _demoNameAction;
+    private Guid? _observedActiveDemoId;
+
+    private enum DemoNameAction
+    {
+        Create,
+        Rename,
+        Duplicate,
+    }
 
     internal EditorWindow(AppModel model)
     {
@@ -40,13 +52,14 @@ public sealed partial class EditorWindow : Window
         _themeController = new WindowThemeController(this, RootGrid, model.Settings);
 
         Controls.Attach(model.Queue, () => _selectedId);
-        ImportPage.Attach(model.Queue, model.Settings, hwnd, ShowQueuePage);
+        ImportPage.Attach(model, hwnd, ShowQueuePage);
         VersionText.Text = $"Clipboard Next {AppVersionInfo.GetCurrentVersionText()}";
         ApplyStartupState(_startupState);
 
         model.Queue.Changed += OnStateChanged;
         model.Monitor.Changed += OnStateChanged;
         model.Badge.Changed += OnStateChanged;
+        model.Changed += OnStateChanged;
         Closed += OnClosed;
 
         Refresh();
@@ -64,10 +77,12 @@ public sealed partial class EditorWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        _model.SetImportOpen(false);
         Controls.Detach();
         _model.Queue.Changed -= OnStateChanged;
         _model.Monitor.Changed -= OnStateChanged;
         _model.Badge.Changed -= OnStateChanged;
+        _model.Changed -= OnStateChanged;
         Closed -= OnClosed;
     }
 
@@ -80,33 +95,55 @@ public sealed partial class EditorWindow : Window
 
         var queue = Queue;
         var running = IsRunning;
+        var canControl = !_model.IsImportOpen && !_model.Library.HasLoadFailed && !_model.Library.HasSaveFailed;
+        var canEdit = canControl && !running;
         var count = queue.Snippets.Count;
+        if (_observedActiveDemoId != _model.Library.ActiveDemoId)
+        {
+            _observedActiveDemoId = _model.Library.ActiveDemoId;
+            _selectedId = null;
+            ResetDemoActions();
+        }
+
         if (_selectedId is { } selected && !queue.Snippets.Any(snippet => snippet.Id == selected))
         {
             _selectedId = null;
         }
 
-        StatusText.Text = $"{queue.Status.DisplayName()} · {queue.Progress}";
-        SyncRows();
+        StatusText.Text = _model.IsTypingStatusVisible
+            ? $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {_model.Typer.Message}"
+            : $"{_model.Library.ActiveDemo?.Name ?? "Demo unavailable"} · {queue.Status.DisplayName()} · {queue.Progress}";
+        RefreshDemoPicker();
+        SyncRows(canEdit);
         EmptyQueueState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var index = SelectedIndex();
-        StartHereButton.Visibility = !running && index is not null ? Visibility.Visible : Visibility.Collapsed;
-        AddButton.IsEnabled = !running;
-        ClearAllButton.IsEnabled = !running && count > 0;
-        ClearAllPrompt.Text = count == 1 ? "Clear 1 snippet?" : $"Clear all {count} snippets?";
-        MoveUpButton.IsEnabled = !running && index > 0;
-        MoveDownButton.IsEnabled = !running && index < count - 1;
-        ImportButton.IsEnabled = !running;
+        StartHereButton.Visibility = canEdit && index is not null ? Visibility.Visible : Visibility.Collapsed;
+        AddButton.IsEnabled = canEdit;
+        ClearAllButton.IsEnabled = canEdit && count > 0;
+        ClearAllPrompt.Text = count == 1
+            ? $"Clear 1 snippet from {_model.Library.ActiveDemo?.Name}?"
+            : $"Clear all {count} snippets from {_model.Library.ActiveDemo?.Name}?";
+        MoveUpButton.IsEnabled = canEdit && index > 0;
+        MoveDownButton.IsEnabled = canEdit && index < count - 1;
+        ImportButton.IsEnabled = canEdit;
+        Controls.IsEnabled = canControl;
+        DemoPicker.IsEnabled = canEdit && queue.StorageError is null;
+        ManageDemosButton.IsEnabled = canEdit && queue.StorageError is null;
+        ToolTipService.SetToolTip(DemoPicker, running ? "Pause to switch demos." : "Select the active demo.");
+        if (!ManageDemosButton.IsEnabled)
+        {
+            ManageDemosButton.Flyout?.Hide();
+        }
 
-        RefreshSnippetEditor(index, running);
+        RefreshSnippetEditor(index, canEdit);
         RefreshSettings();
         RefreshNotices();
     }
 
     // Updates rows in place while the queue holds the same snippets in the same order, and
     // rebuilds the list only when snippets were added, removed, or moved.
-    private void SyncRows()
+    private void SyncRows(bool canEdit)
     {
         var snippets = Queue.Snippets;
         var sameOrder = _rows.Count == snippets.Count;
@@ -132,7 +169,7 @@ public sealed partial class EditorWindow : Window
 
             for (var i = 0; i < snippets.Count; i++)
             {
-                _rows[i].Update(i + 1, snippets[i], Queue.Index == i, Queue.OwnsClipboard, canDelete: !IsRunning);
+                _rows[i].Update(i + 1, snippets[i], Queue.Index == i, Queue.OwnsClipboard, canDelete: canEdit);
             }
 
             var selectedItem = _rows.FirstOrDefault(row => row.Id == _selectedId)?.Item;
@@ -147,7 +184,7 @@ public sealed partial class EditorWindow : Window
         }
     }
 
-    private void RefreshSnippetEditor(int? index, bool running)
+    private void RefreshSnippetEditor(int? index, bool canEdit)
     {
         if (index is not { } position)
         {
@@ -171,8 +208,8 @@ public sealed partial class EditorWindow : Window
             SnippetBox.Text = snippet.Text;
         }
 
-        TitleBox.IsEnabled = !running;
-        SnippetBox.IsEnabled = !running;
+        TitleBox.IsEnabled = canEdit;
+        SnippetBox.IsEnabled = canEdit;
     }
 
     private void RefreshSettings()
@@ -181,6 +218,17 @@ public sealed partial class EditorWindow : Window
         DetectionSwitch.IsOn = detectionEnabled;
         TerminalSwitch.IsOn = _model.Monitor.DetectTerminalShortcuts;
         TerminalSwitch.IsEnabled = detectionEnabled;
+        TypeCurrentSnippetSwitch.IsOn = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeCurrentSnippetShortcutComboBox.SelectedIndex = _model.Settings.TypeCurrentSnippetShortcut;
+        TypeCurrentSnippetShortcutComboBox.IsEnabled = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeSpeedSlider.Value = _model.Settings.TypeCurrentSnippetSpeed;
+        TypeSpeedSlider.IsEnabled = _model.Settings.TypeCurrentSnippetEnabled;
+        TypeSpeedText.Text = $"{_model.Settings.TypeCurrentSnippetSpeed} characters per second";
+        TypingStatusText.Text = !_model.Settings.TypeCurrentSnippetEnabled
+            ? "Disabled. No typing shortcut is monitored."
+            : _model.Monitor.TypingError
+                ?? _model.Typer.Message
+                ?? "Start the queue, focus a text field in another app, then use the configured shortcut.";
 
         var delay = Queue.AdvanceDelayMilliseconds;
         if ((int)Math.Round(DelaySlider.Value) != delay)
@@ -216,10 +264,47 @@ public sealed partial class EditorWindow : Window
             DetectionActionButton.Content = "Turn on paste detection";
         }
 
-        MessageBar.IsOpen = Queue.Message is not null;
-        MessageBar.Message = Queue.Message ?? string.Empty;
-        StorageBar.IsOpen = Queue.StorageError is not null;
-        StorageBar.Message = Queue.StorageError ?? string.Empty;
+        MessageBar.IsOpen = Queue.Message is not null || Queue.Status == QueueStatus.Running || _model.IsImportOpen;
+        MessageBar.Message = Queue.Message
+            ?? (_model.IsImportOpen ? "Finish or cancel the import before switching demos."
+                : Queue.Status == QueueStatus.Running ? "Pause to switch demos." : string.Empty);
+        StorageBar.IsOpen = Queue.StorageError is not null || _model.Library.StorageError is not null;
+        StorageBar.Message = _model.Library.StorageError ?? Queue.StorageError ?? string.Empty;
+        StorageRetryButton.Content = _model.Library.HasLoadFailed ? "Retry load" : "Retry save";
+        RestoreBackupButton.Visibility = _model.Library.HasLoadFailed && _model.Library.HasBackup
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshDemoPicker()
+    {
+        var demos = _model.Library.SortedDemos;
+        var state = demos.Select(demo => (demo.Id, demo.Name, demo.Snippets.Count)).ToList();
+        _syncingDemoPicker = true;
+        try
+        {
+            if (!_demoPickerState.SequenceEqual(state))
+            {
+                DemoPicker.Items.Clear();
+                foreach (var demo in demos)
+                {
+                    DemoPicker.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{demo.Name} · {demo.Snippets.Count}",
+                        Tag = demo.Id,
+                    });
+                }
+
+                _demoPickerState = state;
+            }
+
+            DemoPicker.SelectedItem = DemoPicker.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item => item.Tag is Guid id && id == _model.Library.ActiveDemoId);
+        }
+        finally
+        {
+            _syncingDemoPicker = false;
+        }
     }
 
     private int? SelectedIndex()
@@ -325,20 +410,179 @@ public sealed partial class EditorWindow : Window
     private void OnImportClick(object sender, RoutedEventArgs e)
     {
         ImportPage.Begin();
+        _model.SetImportOpen(true);
         QueuePage.Visibility = Visibility.Collapsed;
         ImportPage.Visibility = Visibility.Visible;
     }
 
     private void ShowQueuePage()
     {
+        _model.SetImportOpen(false);
         ImportPage.Visibility = Visibility.Collapsed;
         QueuePage.Visibility = Visibility.Visible;
     }
 
-    private void OnReplaceSavedQueueConfirmed(object sender, RoutedEventArgs e)
+    private void OnStorageRetryClick(object sender, RoutedEventArgs e)
     {
-        ReplaceSavedFlyout.Hide();
-        Queue.RetrySave();
+        if (_model.Library.HasLoadFailed)
+        {
+            if (_model.Library.RetryLoad() && _model.Library.ActiveDemo is { } demo)
+            {
+                Queue.LoadDocument(demo.Snippets);
+            }
+        }
+        else
+        {
+            Queue.RetrySave();
+        }
+
+        Refresh();
+    }
+
+    private void OnConfirmRestoreBackupClick(object sender, RoutedEventArgs e)
+    {
+        RestoreBackupButton.Flyout.Hide();
+        if (!_model.RestoreLibraryBackup())
+        {
+            MessageBar.Message = _model.Library.StorageError ?? "The library backup could not be restored.";
+            MessageBar.IsOpen = true;
+        }
+
+        Refresh();
+    }
+
+    private void OnDemoSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDemoPicker || DemoPicker.SelectedItem is not ComboBoxItem { Tag: Guid id })
+        {
+            return;
+        }
+
+        if (!_model.SwitchDemo(id))
+        {
+            RefreshDemoPicker();
+        }
+    }
+
+    private void OnNewDemoClick(object sender, RoutedEventArgs e) => ShowDemoName(DemoNameAction.Create, "");
+
+    private void OnRenameDemoClick(object sender, RoutedEventArgs e) =>
+        ShowDemoName(DemoNameAction.Rename, _model.Library.ActiveDemo?.Name ?? "");
+
+    private void OnDuplicateDemoClick(object sender, RoutedEventArgs e) =>
+        ShowDemoName(DemoNameAction.Duplicate, _model.DefaultCopyName());
+
+    private void ShowDemoName(DemoNameAction action, string initialName)
+    {
+        if (IsRunning || _model.IsImportOpen)
+        {
+            return;
+        }
+
+        _demoNameAction = action;
+        DemoNameBox.Text = initialName;
+        DemoActionsPanel.Visibility = Visibility.Collapsed;
+        DeleteDemoPanel.Visibility = Visibility.Collapsed;
+        DemoNamePanel.Visibility = Visibility.Visible;
+        DemoNameBox.Focus(FocusState.Programmatic);
+    }
+
+    private void OnSaveDemoNameClick(object sender, RoutedEventArgs e)
+    {
+        var name = DemoNameBox.Text;
+        var succeeded = _demoNameAction switch
+        {
+            DemoNameAction.Create => _model.CreateDemo(name),
+            DemoNameAction.Rename => _model.RenameDemo(name),
+            _ => _model.CreateDemo(name, duplicate: true),
+        };
+        if (!succeeded)
+        {
+            MessageBar.Message = "Use a unique, nonempty, single-line demo name and retry.";
+            MessageBar.IsOpen = true;
+            return;
+        }
+
+        ResetDemoActions();
+        Refresh();
+    }
+
+    private void OnCancelDemoActionClick(object sender, RoutedEventArgs e) => ResetDemoActions();
+
+    private void ResetDemoActions()
+    {
+        DemoNamePanel.Visibility = Visibility.Collapsed;
+        DeleteDemoPanel.Visibility = Visibility.Collapsed;
+        DemoActionsPanel.Visibility = Visibility.Visible;
+        DemoNameBox.Text = string.Empty;
+        DeleteDemoPrompt.Text = string.Empty;
+    }
+
+    private void OnDeleteDemoClick(object sender, RoutedEventArgs e)
+    {
+        DeleteDemoPrompt.Text = $"Permanently delete “{_model.Library.ActiveDemo?.Name}” and its "
+            + $"{_model.Library.ActiveDemo?.Snippets.Count ?? 0} snippets?";
+        DemoActionsPanel.Visibility = Visibility.Collapsed;
+        DemoNamePanel.Visibility = Visibility.Collapsed;
+        DeleteDemoPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OnConfirmDeleteDemoClick(object sender, RoutedEventArgs e)
+    {
+        if (!_model.DeleteDemo())
+        {
+            MessageBar.Message = "The demo could not be deleted.";
+            MessageBar.IsOpen = true;
+        }
+
+        ResetDemoActions();
+        Refresh();
+    }
+
+    private async void OnImportDemoClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            picker.FileTypeFilter.Add(".json");
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null && !_model.ImportDemo(Encoding.UTF8.GetBytes(await Windows.Storage.FileIO.ReadTextAsync(file))))
+            {
+                MessageBar.Message = "The demo file is invalid or could not be saved.";
+                MessageBar.IsOpen = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBar.Message = $"Could not import demo: {ex.Message}";
+            MessageBar.IsOpen = true;
+        }
+
+        Refresh();
+    }
+
+    private async void OnExportDemoClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var picker = new Windows.Storage.Pickers.FileSavePicker();
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            picker.FileTypeChoices.Add("JSON demo", [".json"]);
+            var name = _model.Library.ActiveDemo?.Name ?? "Demo";
+            picker.SuggestedFileName = string.Concat(name.Select(character =>
+                Path.GetInvalidFileNameChars().Contains(character) ? '-' : character));
+            var file = await picker.PickSaveFileAsync();
+            if (file is not null)
+            {
+                await Windows.Storage.FileIO.WriteBytesAsync(file, _model.ExportActiveDemo());
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBar.Message = $"Could not export demo: {ex.Message}";
+            MessageBar.IsOpen = true;
+        }
     }
 
     private void OnDetectionActionClick(object sender, RoutedEventArgs e) => _model.Monitor.Enable();
@@ -365,6 +609,32 @@ public sealed partial class EditorWindow : Window
         if (_ready && TerminalSwitch.IsOn != _model.Monitor.DetectTerminalShortcuts)
         {
             _model.Monitor.DetectTerminalShortcuts = TerminalSwitch.IsOn;
+        }
+    }
+
+    private void OnTypeCurrentSnippetToggled(object sender, RoutedEventArgs e)
+    {
+        if (_ready && TypeCurrentSnippetSwitch.IsOn != _model.Settings.TypeCurrentSnippetEnabled)
+        {
+            _model.SetTypeCurrentSnippetEnabled(TypeCurrentSnippetSwitch.IsOn);
+        }
+    }
+
+    private void OnTypeCurrentSnippetShortcutChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && TypeCurrentSnippetShortcutComboBox.SelectedIndex >= 0
+            && TypeCurrentSnippetShortcutComboBox.SelectedIndex != _model.Settings.TypeCurrentSnippetShortcut)
+        {
+            _model.Monitor.SetTypeCurrentSnippetShortcut(TypeCurrentSnippetShortcutComboBox.SelectedIndex);
+        }
+    }
+
+    private void OnTypeSpeedChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            _model.Settings.TypeCurrentSnippetSpeed = (int)Math.Round(e.NewValue);
+            TypeSpeedText.Text = $"{_model.Settings.TypeCurrentSnippetSpeed} characters per second";
         }
     }
 
