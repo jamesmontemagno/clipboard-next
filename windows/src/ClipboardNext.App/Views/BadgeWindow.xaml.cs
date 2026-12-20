@@ -211,7 +211,6 @@ public sealed partial class BadgeWindow : Window
 
     private void OnCancelTypingClick(object sender, RoutedEventArgs e)
     {
-        e.Handled = true;
         _model.Typer.Cancel();
     }
 }

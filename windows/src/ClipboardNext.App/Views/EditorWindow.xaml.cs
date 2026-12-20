@@ -131,7 +131,10 @@ public sealed partial class EditorWindow : Window
         DemoPicker.IsEnabled = canEdit && queue.StorageError is null;
         ManageDemosButton.IsEnabled = canEdit && queue.StorageError is null;
         ToolTipService.SetToolTip(DemoPicker, running ? "Pause to switch demos." : "Select the active demo.");
-        DemoActionsPanel.IsEnabled = canEdit;
+        if (!ManageDemosButton.IsEnabled)
+        {
+            ManageDemosButton.Flyout?.Hide();
+        }
 
         RefreshSnippetEditor(index, canEdit);
         RefreshSettings();

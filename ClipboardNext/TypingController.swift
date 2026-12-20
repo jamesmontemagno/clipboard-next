@@ -31,7 +31,8 @@ final class TypingController {
         return
         #else
         guard AXIsProcessTrusted() else {
-            let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            // The SDK imports kAXTrustedCheckOptionPrompt as mutable global state.
+            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
             error = "Allow Accessibility access in System Settings, then enable typing again."
             return
@@ -46,7 +47,7 @@ final class TypingController {
             var identifier = EventHotKeyID()
             let result = GetEventParameter(
                 event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
-                nil, UInt32(MemoryLayout<EventHotKeyID>.size), nil, &identifier)
+                nil, MemoryLayout<EventHotKeyID>.size, nil, &identifier)
             guard result == noErr, identifier.signature == 0x434E5459, identifier.id == 1 else {
                 return OSStatus(eventNotHandledErr)
             }
