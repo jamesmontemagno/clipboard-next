@@ -1,0 +1,87 @@
+import XCTest
+@testable import ClipboardNext
+
+@MainActor
+final class DemoLibraryTests: XCTestCase {
+    private func fixture() throws -> (DemoLibraryStore, URL, URL, URL) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClipboardNextLibraryTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let libraryURL = directory.appendingPathComponent("library.json")
+        let legacyURL = directory.appendingPathComponent("queue.json")
+        return (DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL), libraryURL, legacyURL, directory)
+    }
+
+    func testMigratesLegacyQueueOnceWithoutChangingItsBytesOrSnippets() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ClipboardNextLibraryTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let libraryURL = directory.appendingPathComponent("library.json")
+        let legacyURL = directory.appendingPathComponent("queue.json")
+        let snippets = [
+            Snippet(id: UUID(uuidString: "E12CBDE0-A6DB-4617-8FD1-4AD40A0B45DC")!,
+                    title: "Unicode 🧪", text: "echo one\n\necho one"),
+            Snippet(title: "", text: "second")
+        ]
+        let legacyBytes = try JSONEncoder().encode(snippets)
+        try legacyBytes.write(to: legacyURL)
+        let store = DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL)
+        XCTAssertEqual(store.activeDemo?.name, "My Demo")
+        XCTAssertEqual(store.activeDemo?.snippets, snippets)
+        XCTAssertEqual(try Data(contentsOf: legacyURL), legacyBytes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: libraryURL.path))
+
+        let restored = DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL)
+        XCTAssertEqual(restored.demos.count, 1)
+        XCTAssertEqual(restored.activeDemo?.snippets, snippets)
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    func testMalformedLibraryIsPreservedAndDoesNotFallBackToLegacyQueue() throws {
+        let (initial, libraryURL, legacyURL, directory) = try fixture()
+        XCTAssertNotNil(initial.activeDemo)
+        let invalid = Data("truncated library".utf8)
+        try invalid.write(to: libraryURL)
+        try JSONEncoder().encode([Snippet(text: "must not replace corrupt library")]).write(to: legacyURL)
+
+        let store = DemoLibraryStore(libraryURL: libraryURL, legacyURL: legacyURL)
+        XCTAssertTrue(store.hasLoadFailed)
+        XCTAssertNil(store.activeDemo)
+        XCTAssertNotNil(store.storageError)
+        XCTAssertEqual(try Data(contentsOf: libraryURL), invalid)
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    func testDuplicateUsesIndependentIDsAndPreservesOrderedText() throws {
+        let (store, _, _, directory) = try fixture()
+        let first = store.activeDemo!
+        XCTAssertTrue(store.saveActiveSnippets([
+            Snippet(title: "Title", text: "same\ntext"),
+            Snippet(title: "Again", text: "same\ntext")
+        ]))
+        let originalIDs = Set(store.activeDemo!.snippets.map(\.id))
+        let duplicateID = store.duplicateActive(as: "My Demo copy")
+        XCTAssertNotNil(duplicateID)
+        let duplicate = store.activeDemo!
+        XCTAssertEqual(duplicate.id, duplicateID)
+        XCTAssertEqual(duplicate.snippets.map(\.text), ["same\ntext", "same\ntext"])
+        XCTAssertTrue(Set(duplicate.snippets.map(\.id)).isDisjoint(with: originalIDs))
+        XCTAssertTrue(store.select(first.id))
+        XCTAssertEqual(store.activeDemo?.name, "My Demo")
+        XCTAssertEqual(store.activeDemo?.snippets.count, 2)
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    func testSingleDemoExportCanBeImportedAsAnIndependentDemo() throws {
+        let (store, _, _, directory) = try fixture()
+        XCTAssertTrue(store.saveActiveSnippets([Snippet(title: "Export", text: "echo 🧪\nnext")]))
+        XCTAssertTrue(store.renameActive(to: "Exported Demo"))
+        let originalID = store.activeDemo?.snippets.first?.id
+        let data = try store.exportActiveDemo()
+        XCTAssertNotNil(store.importDemo(from: data))
+        XCTAssertEqual(store.activeDemo?.name, "Exported Demo copy")
+        XCTAssertEqual(store.activeDemo?.snippets.first?.text, "echo 🧪\nnext")
+        XCTAssertNotEqual(store.activeDemo?.snippets.first?.id, originalID)
+        try FileManager.default.removeItem(at: directory)
+    }
+}

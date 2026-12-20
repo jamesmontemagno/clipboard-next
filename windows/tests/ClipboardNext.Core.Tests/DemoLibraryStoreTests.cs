@@ -1,0 +1,93 @@
+using System.Text;
+using System.Text.Json;
+using ClipboardNext.Core;
+
+namespace ClipboardNext.Core.Tests;
+
+public sealed class DemoLibraryStoreTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"ClipboardNextLibraryTests-{Guid.NewGuid():N}");
+    private string LibraryPath => Path.Combine(_directory, "library.json");
+    private string LegacyPath => Path.Combine(_directory, "queue.json");
+
+    public DemoLibraryStoreTests() => Directory.CreateDirectory(_directory);
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void MigratesLegacyQueueAndKeepsTheOriginalFile()
+    {
+        var old = new[]
+        {
+            new Snippet(Guid.Parse("e12cbde0-a6db-4617-8fd1-4ad40a0b45dc"), "echo one\n\necho one", "Unicode 🧪"),
+            new Snippet("second"),
+        };
+        QueueFile.Write(LegacyPath, old);
+        var legacyBytes = File.ReadAllBytes(LegacyPath);
+
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+
+        Assert.Equal("My Demo", store.ActiveDemo?.Name);
+        Assert.Equal(old, store.ActiveDemo?.Snippets);
+        Assert.Equal(legacyBytes, File.ReadAllBytes(LegacyPath));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(LibraryPath));
+        Assert.True(document.RootElement.TryGetProperty("activeDemoId", out _));
+        Assert.Equal(1, document.RootElement.GetProperty("schemaVersion").GetInt32());
+
+        var restored = new DemoLibraryStore(LibraryPath, LegacyPath);
+        Assert.Single(restored.Demos);
+        Assert.Equal(old, restored.ActiveDemo?.Snippets);
+    }
+
+    [Fact]
+    public void MalformedLibraryIsPreservedInsteadOfFallingBackToLegacyQueue()
+    {
+        var invalid = Encoding.UTF8.GetBytes("truncated library");
+        File.WriteAllBytes(LibraryPath, invalid);
+        QueueFile.Write(LegacyPath, [new Snippet("must not replace corrupt library")]);
+
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+
+        Assert.True(store.HasLoadFailed);
+        Assert.Null(store.ActiveDemo);
+        Assert.NotNull(store.StorageError);
+        Assert.Equal(invalid, File.ReadAllBytes(LibraryPath));
+    }
+
+    [Fact]
+    public void DuplicateGetsFreshIdsAndSwitchLeavesTheLibraryIndependent()
+    {
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+        var firstId = store.ActiveDemo!.Id;
+        var original = new[] { new Snippet("same\ntext", "Title"), new Snippet("same\ntext", "Again") };
+        Assert.True(store.SaveActiveSnippets(original));
+
+        var duplicateId = store.DuplicateActive("My Demo copy");
+
+        Assert.NotNull(duplicateId);
+        var duplicate = store.ActiveDemo!;
+        Assert.NotEqual(firstId, duplicate.Id);
+        Assert.Equal(original.Select(item => item.Text), duplicate.Snippets.Select(item => item.Text));
+        Assert.Equal(original.Select(item => item.Title), duplicate.Snippets.Select(item => item.Title));
+        Assert.Empty(original.Select(item => item.Id).Intersect(duplicate.Snippets.Select(item => item.Id)));
+        Assert.True(store.Select(firstId));
+        Assert.Equal(firstId, store.ActiveDemo?.Id);
+        Assert.Equal(original, store.ActiveDemo?.Snippets);
+    }
+
+    [Fact]
+    public void SingleDemoExportCanBeImportedAsAnIndependentDemo()
+    {
+        var store = new DemoLibraryStore(LibraryPath, LegacyPath);
+        Assert.True(store.SaveActiveSnippets([new Snippet("echo 🧪\nnext", "Export")]));
+        Assert.True(store.RenameActive("Exported Demo"));
+        var originalId = store.ActiveDemo!.Snippets[0].Id;
+
+        var importedId = store.ImportDemoFile(store.ExportActiveDemo());
+
+        Assert.NotNull(importedId);
+        Assert.Equal("Exported Demo copy", store.ActiveDemo?.Name);
+        Assert.Equal("echo 🧪\nnext", store.ActiveDemo?.Snippets[0].Text);
+        Assert.NotEqual(originalId, store.ActiveDemo?.Snippets[0].Id);
+    }
+}

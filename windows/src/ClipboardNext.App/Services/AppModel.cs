@@ -19,7 +19,12 @@ internal sealed class AppModel : IDisposable
     {
         _dispatcher = dispatcher;
         Settings = new AppSettings(AppPaths.SettingsPath);
-        Queue = new DemoQueue(_clipboard, AppPaths.QueuePath, Settings, Schedule);
+        Library = new DemoLibraryStore(AppPaths.LibraryPath, AppPaths.QueuePath);
+        Queue = new DemoQueue(
+            _clipboard, AppPaths.QueuePath, Settings, Schedule,
+            saveSnippets: snippets => Library.SaveActiveSnippets(snippets),
+            loadFromStorage: false);
+        Queue.LoadDocument(Library.ActiveDemo?.Snippets ?? []);
         Monitor = new PasteMonitor(Queue, Settings, dispatcher);
         Flash = new PasteFlash(Queue, dispatcher);
         Badge = new FloatingBadge(this);
@@ -32,6 +37,8 @@ internal sealed class AppModel : IDisposable
 
     public AppSettings Settings { get; }
 
+    public DemoLibraryStore Library { get; }
+
     public DemoQueue Queue { get; }
 
     public PasteMonitor Monitor { get; }
@@ -39,6 +46,51 @@ internal sealed class AppModel : IDisposable
     public PasteFlash Flash { get; }
 
     public FloatingBadge Badge { get; }
+
+    public bool SwitchDemo(Guid id)
+    {
+        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed
+            || !Library.Select(id) || Library.ActiveDemo is not { } demo)
+        {
+            return false;
+        }
+
+        Queue.LoadDocument(demo.Snippets);
+        return true;
+    }
+
+    public bool CreateDemo(string name, bool duplicate = false)
+    {
+        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed)
+        {
+            return false;
+        }
+
+        var id = duplicate ? Library.DuplicateActive(name) : Library.Create(name);
+        if (id is null || Library.ActiveDemo is not { } demo)
+        {
+            return false;
+        }
+
+        Queue.LoadDocument(demo.Snippets);
+        return true;
+    }
+
+    public bool RenameDemo(string name) =>
+        Queue.Status != QueueStatus.Running && Queue.StorageError is null && !Library.HasLoadFailed
+        && Library.RenameActive(name);
+
+    public bool DeleteDemo()
+    {
+        if (Queue.Status == QueueStatus.Running || Queue.StorageError is not null || Library.HasLoadFailed
+            || !Library.DeleteActive() || Library.ActiveDemo is not { } demo)
+        {
+            return false;
+        }
+
+        Queue.LoadDocument(demo.Snippets);
+        return true;
+    }
 
     public void Dispose()
     {
