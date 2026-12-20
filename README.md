@@ -122,9 +122,9 @@ Required repository secrets: `APPLE_MACOS_DIRECT_CERTIFICATE_P12` (base64-encode
 
 ### Mac App Store (Xcode Cloud)
 
-In App Store Connect, use the app record for `com.refractored.clipboardnext`. Set the Xcode Cloud macOS **Archive** action to the shared **ClipboardNext-MAS** scheme and **Deployment Preparation** to **TestFlight and App Store**. The scheme archives the `MAS` configuration, which uses automatic signing and App Sandbox with read-only access to files chosen in **Open File…**. Keep the existing **ClipboardNext** scheme for the Developer ID release.
+In App Store Connect, use the app record for `com.refractored.clipboardnext`. Set the Xcode Cloud macOS **Archive** action to the shared **ClipboardNext-MAS** scheme and **Deployment Preparation** to **TestFlight and App Store**. The scheme archives the `MAS` configuration, which uses automatic signing and App Sandbox with read/write access to user-selected files for import and export. Keep the existing **ClipboardNext** scheme for the Developer ID release.
 
-Before submitting, install the Cloud build from TestFlight and verify optional Command-V paste detection, Markdown and plain-text file import, queue persistence after relaunch, and **Start with Mac**.
+Before submitting, install the Cloud build from TestFlight and verify optional Command-V paste detection, Markdown and plain-text file import, **Export Active Demo…** and **Import Demo…** outside the app container, queue persistence after relaunch, and **Start with Mac**.
 
 ## Windows
 

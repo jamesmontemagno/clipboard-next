@@ -254,6 +254,21 @@ struct EditorView: View {
     }
 }
 
+private struct DemoExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 struct ImportView: View {
     let queue: DemoQueue
     let destinationName: String
@@ -354,21 +369,6 @@ struct ImportView: View {
         }
         .confirmationDialog("Replace all snippets in \(destinationName)?", isPresented: $confirmingReplace) {
             Button("Replace snippets in \(destinationName)", role: .destructive) { commit(replace: true) }
-        }
-    }
-
-    struct DemoExportDocument: FileDocument {
-        static var readableContentTypes: [UTType] { [.json] }
-        var data: Data
-
-        init(data: Data) { self.data = data }
-
-        init(configuration: ReadConfiguration) throws {
-            data = configuration.file.regularFileContents ?? Data()
-        }
-
-        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-            FileWrapper(regularFileWithContents: data)
         }
     }
 
