@@ -346,11 +346,11 @@ struct MenuView: View {
                     .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Clipboard Next").font(.headline)
-                    Text("\(model.library.activeDemo?.name ?? "Demo unavailable") · \(model.queue.progress)")
-                        .font(.caption).foregroundStyle(.secondary)
+                    DemoLibraryPicker(model: model, showsManagementActions: false) { openEditor() }
+                        .menuIndicator(.hidden)
+                        .help(model.library.activeDemo?.name ?? "Demo library")
                 }
-                Spacer()
-                DemoLibraryPicker(model: model, showsManagementActions: false) { openEditor() }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     model.queue.reset()
                 } label: {

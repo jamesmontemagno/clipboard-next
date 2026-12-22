@@ -45,7 +45,7 @@ The Release build supports Apple Silicon and Intel. Find the clipboard icon in t
 
 ## Prepare a demo
 
-Choose a demo from the selector in the editor or menu bar. Use **New Demo**, **Rename**, **Duplicate**, or **Delete Demo…** in the editor to manage your local library. A duplicate gets new snippet IDs while preserving all text, titles, and order. The menu bar selector shows the active demo and snippet count; changing demos never starts playback or changes the clipboard. Pause before switching. Each demo returns in Ready state.
+Choose a demo from the selector in the editor or directly below **Clipboard Next** in the menu bar dropdown. Use **New Demo**, **Rename**, **Duplicate**, or **Delete Demo…** in the editor to manage your local library. A duplicate gets new snippet IDs while preserving all text, titles, and order. The menu bar selector shows the active demo and snippet count; hover over it to see the full name. Changing demos never starts playback or changes the clipboard. Pause before switching. Each demo returns in Ready state.
 
 Use **Import Demo…** or **Export Active Demo…** in the editor's **Demo** menu to move one demo as a JSON file. Markdown and plain-text imports remain scoped to the named demo shown in the import screen.
 
@@ -96,7 +96,7 @@ All commands are copied as plain text, never executed, and the app never presses
 
 Clipboard Next is not a drop-in replacement for app-hotkeytyper in current releases. **Type Current Snippet** is experimental and unreleased on macOS and Windows. On macOS, enable it explicitly in Settings, grant Accessibility and keyboard-event-posting permission, start the queue, focus an accessible text field in another app, and press **Control-Shift-F12** (or select **Control-Shift-F11**). Choose the typing speed in Settings; the non-activating progress panel offers **Cancel**. The action accepts only single-line snippets, checks the foreground app, window and focused control before each character, and never presses Return or advances the queue. It stops on a detected focus or queue change. Posting provides no delivery confirmation, and focus can change between the check and delivery: test with harmless text before presenting. Secure fields and controls that do not expose usable accessibility information are unsupported.
 
-The sandboxed Mac App Store build keeps this action disabled. Normal clipboard and paste use never requests the additional typing permissions. Windows Store availability is described in the [Windows guide](windows/README.md).
+**Type Current Snippet** is not available in the sandboxed Mac App Store build and does not appear in Settings. Normal clipboard and paste use never requests the additional typing permissions. Windows Store availability is described in the [Windows guide](windows/README.md).
 
 ## Storage
 

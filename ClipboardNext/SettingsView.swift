@@ -102,6 +102,7 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Divider()
+                    #if !APP_STORE
                     section("Type Current Snippet", icon: "keyboard") {
                         Text("Experimental and off by default. Requires Accessibility and permission to post keyboard events; normal paste does not.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -132,6 +133,7 @@ struct SettingsView: View {
                         }
                     }
                     Divider()
+                    #endif
                     section("Startup", icon: "power") {
                         Toggle("Start with Mac", isOn: Binding(
                             get: { loginStatus == .enabled || loginStatus == .requiresApproval },
