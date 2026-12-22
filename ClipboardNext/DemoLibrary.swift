@@ -82,7 +82,7 @@ final class DemoLibraryStore {
                 guard !document.demos.isEmpty else {
                     demos = [SavedDemo(name: "My Demo")]
                     activeDemoID = demos[0].id
-                    try persist()
+                    _ = persist()
                     return
                 }
                 demos = document.demos
@@ -100,14 +100,14 @@ final class DemoLibraryStore {
                 let demo = SavedDemo(name: "My Demo", snippets: snippets)
                 demos = [demo]
                 activeDemoID = demo.id
-                try persist()
+                _ = persist()
                 return
             }
 
             let demo = SavedDemo(name: "My Demo")
             demos = [demo]
             activeDemoID = demo.id
-            try persist()
+            _ = persist()
         } catch {
             loadFailed = true
             storageError = "Could not load the demo library: \(error.localizedDescription). The saved files have not been replaced."

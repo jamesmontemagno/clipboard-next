@@ -173,7 +173,7 @@ struct EditorView: View {
                 let url = try result.get()
                 let accessed = url.startAccessingSecurityScopedResource()
                 defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                model.importDemo(data: try Data(contentsOf: url))
+                _ = model.importDemo(data: try Data(contentsOf: url))
             } catch {
                 model.libraryMessage = "Could not import demo: \(error.localizedDescription)"
             }
