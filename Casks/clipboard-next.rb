@@ -1,7 +1,7 @@
 cask "clipboard-next" do
   # Updated automatically by .github/workflows/release.yml on each v*-mac tag.
-  version "1.1.1"
-  sha256 "431578043d15a887699752fc9e1a096332c8720e73a4cb560b7ace3f07d8742d"
+  version "1.2.0"
+  sha256 "30a61415a65868326d2784a501e7d4fcf4d719015294c5f17541f96bb14d34d2"
 
   url "https://github.com/jamesmontemagno/clipboard-next/releases/download/v#{version}-mac/ClipboardNext-v#{version}-mac.zip"
   name "Clipboard Next"
